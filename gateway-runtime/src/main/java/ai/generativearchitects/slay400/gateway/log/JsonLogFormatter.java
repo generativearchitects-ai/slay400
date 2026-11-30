@@ -15,7 +15,7 @@ import java.util.logging.LogRecord;
  * <pre>{"time":"…Z","level":"warning","logger":"slay400.gateway","message":"…","tenant":"…","environment":"…","operation":"…",
  * "correlationId":"…","code":"GWY025","exception":"java.lang.IllegalStateException: …","stack":"…","truncated":true}</pre>
  *
- * <p>{@code time} is UTC, ISO 8601. {@code level} is {@code error} for {@code SEVERE}, {@code warning} for {@code WARNING}, and
+ * <p>{@code time} is UTC, ISO 8601, to the millisecond: always three digits after the second. {@code level} is {@code error} for {@code SEVERE}, {@code warning} for {@code WARNING}, and
  * {@code info} for everything below. The fields of {@link LogFields} come from a parameter of the record and are left out when
  * absent; {@code exception} (class and message) and {@code stack} (one string, causes included) when there is an exception.
  *
@@ -31,7 +31,8 @@ public final class JsonLogFormatter extends Formatter {
     /** The longest stack written, in characters. */
     public static final int MAX_STACK = 16384;
 
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ISO_INSTANT.withZone(ZoneOffset.UTC);
+    /** {@code time}: UTC, always to the millisecond with three digits, whatever the clock gives (review of PR #13). */
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     @Override
     public String format(LogRecord record) {

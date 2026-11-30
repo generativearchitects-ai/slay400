@@ -32,6 +32,17 @@ class JsonLogFormatterTest {
     }
 
     @Test
+    void theTimeIsAlwaysToTheMillisecondWithThreeDigits() {
+        for (String[] pair : new String[][] {{"2026-11-27T17:22:48.329011836Z", "2026-11-27T17:22:48.329Z"},
+                {"2026-11-27T17:22:48Z", "2026-11-27T17:22:48.000Z"}, {"2026-11-27T17:22:48.1Z", "2026-11-27T17:22:48.100Z"},
+                {"2026-01-02T03:04:05.000999Z", "2026-01-02T03:04:05.000Z"}}) {
+            LogRecord record = record(Level.INFO, "x");
+            record.setInstant(Instant.parse(pair[0]));
+            assertThat(formatter.format(record)).startsWith("{\"time\":\"" + pair[1] + "\",");
+        }
+    }
+
+    @Test
     void levelsAreErrorWarningAndInfo() {
         assertThat(JsonLogFormatter.level(Level.SEVERE)).isEqualTo("error");
         assertThat(JsonLogFormatter.level(Level.WARNING)).isEqualTo("warning");
