@@ -344,7 +344,7 @@ public final class Gateway {
     }
 
     /** The id of the request: the one the caller sent if it has the right form, otherwise a new one. */
-    static String correlationId(Map<String, List<String>> headers) {
+    public static String correlationId(Map<String, List<String>> headers) {
         Set<String> candidates = new TreeSet<>();
         headers.forEach((name, values) -> {
             if (name.equalsIgnoreCase(CORRELATION_HEADER)) {

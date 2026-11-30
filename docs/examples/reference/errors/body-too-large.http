@@ -1,0 +1,5 @@
+HTTP/1.1 413 Request Entity Too Large
+Content-Type: application/problem+json
+X-Correlation-Id: example-body-too-large
+
+{"type":"https://slay400.dev/problems/body-too-large","title":"The request body is too large","status":413,"instance":"urn:slay400:request:example-body-too-large","correlationId":"example-body-too-large"}

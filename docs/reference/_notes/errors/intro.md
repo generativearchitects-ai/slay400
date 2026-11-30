@@ -2,7 +2,7 @@ Every error is a real HTTP status with a problem-details body (RFC 9457), `Conte
 
 The fields of the body:
 
-- `type`: what kind of error, as an address under `https://slay400.dev/problems/`; `about:blank` for a request the listener refused by itself (413, 414).
+- `type`: what kind of error, as an address under `https://slay400.dev/problems/`.
 - `title`: the kind in words, the same for every error of that type.
 - `status`: the HTTP status.
 - `detail`: only when there is something to add: the program's message for a program error, the count of problems for an invalid request.
