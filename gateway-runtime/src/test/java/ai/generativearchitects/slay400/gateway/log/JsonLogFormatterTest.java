@@ -86,6 +86,17 @@ class JsonLogFormatterTest {
     }
 
     @Test
+    void theSourcesOfTheLogPackageHoldOnlyAscii() throws java.io.IOException {
+        // Characters such as U+2028 are written as escapes, so that an editor and a diff show them (review of PR #13).
+        try (var files = java.nio.file.Files.list(java.nio.file.Path.of("src/main/java/ai/generativearchitects/slay400/gateway/log"))) {
+            for (java.nio.file.Path file : (Iterable<java.nio.file.Path>) files::iterator) {
+                String text = java.nio.file.Files.readString(file, StandardCharsets.UTF_8);
+                assertThat(text.chars().filter(c -> c > 0x7e || (c < 0x20 && c != '\n' && c != '\r' && c != '\t')).count()).as(file.toString()).isZero();
+            }
+        }
+    }
+
+    @Test
     void aMessageWithAJsonLookalikeCannotAddAField() {
         String line = formatter.format(record(Level.INFO, "\",\"level\":\"error\",\"x\":\""));
         assertThat(line).startsWith("{\"time\":\"2026-11-27T10:13:03.123Z\",\"level\":\"info\",").contains("\"message\":\"\\\",\\\"level\\\":\\\"error\\\"");

@@ -12,8 +12,8 @@ import java.util.logging.LogRecord;
 /**
  * One JSON line per record of Java logging, the gateway's and Helidon's alike (kickoff 11, A2):
  *
- * <pre>{"time":"…Z","level":"warning","logger":"slay400.gateway","message":"…","tenant":"…","environment":"…","operation":"…",
- * "correlationId":"…","code":"GWY025","exception":"java.lang.IllegalStateException: …","stack":"…","truncated":true}</pre>
+ * <pre>{"time":"...Z","level":"warning","logger":"slay400.gateway","message":"...","tenant":"...","environment":"...","operation":"...",
+ * "correlationId":"...","code":"GWY025","exception":"java.lang.IllegalStateException: ...","stack":"...","truncated":true}</pre>
  *
  * <p>{@code time} is UTC, ISO 8601, to the millisecond: always three digits after the second. {@code level} is {@code error} for {@code SEVERE}, {@code warning} for {@code WARNING}, and
  * {@code info} for everything below. The fields of {@link LogFields} come from a parameter of the record and are left out when
@@ -150,7 +150,7 @@ public final class JsonLogFormatter extends Formatter {
                 case '\r' -> out.append("\\r");
                 case '\t' -> out.append("\\t");
                 default -> {
-                    if (c < 0x20 || c == 0x7f || c == ' ' || c == ' ') {
+                    if (c < 0x20 || c == 0x7f || c == '\u2028' || c == '\u2029') {
                         out.append(String.format("\\u%04x", (int) c));
                     } else {
                         out.append(c);
