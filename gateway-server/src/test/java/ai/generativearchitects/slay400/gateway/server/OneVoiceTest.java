@@ -67,10 +67,31 @@ class OneVoiceTest {
             awaitLine(out, "\"event\":\"reloaded\"");
             Files.writeString(bundles.resolve("broken.rpgapi"), "not a bundle");
             awaitLine(err, "cannot be served");
-        } finally {
+        } catch (Throwable e) {
             gateway.destroy();
-            assertThat(gateway.waitFor(30, TimeUnit.SECONDS)).isTrue();
+            throw e;
         }
+        // The stop: a request in flight (the mock's 300 ms order), then SIGTERM, then, from the stopping line on, a probe that asks
+        // /health/ready until the port closes. The gateway's hook is the one stop, so ready is never 200 again.
+        java.util.concurrent.CompletableFuture<Integer> inFlight = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> status(ports[0], "/acme/test/orders/5/status"));
+        Thread.sleep(100);
+        gateway.destroy();
+        // SIGTERM is sent; the gateway's hook runs once the JVM receives it, and writes the stopping line after clearing ready.
+        awaitLine(out, "\"event\":\"stopping\"");
+        List<Integer> heard = new ArrayList<>();
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (gateway.isAlive() && System.nanoTime() < until) {
+            int status = status(ports[1], "/health/ready");
+            heard.add(status);
+            if (status == -1) {
+                break;
+            }
+        }
+        assertThat(gateway.waitFor(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(gateway.exitValue()).isEqualTo(143);
+        assertThat(heard).as("what /health/ready answered after SIGTERM").doesNotContain(200);
+        assertThat(inFlight.get(10, TimeUnit.SECONDS)).as("the request in flight").isEqualTo(200);
         List<String> stdout = Files.readAllLines(out, StandardCharsets.UTF_8);
         List<String> stderr = Files.readAllLines(err, StandardCharsets.UTF_8);
         List<String> broken = new ArrayList<>();
@@ -88,7 +109,9 @@ class OneVoiceTest {
         assertThat(String.join("\n", stdout)).contains("\"event\":\"started\"").contains("\"event\":\"reloaded\"").contains("\"event\":\"stopping\"")
                 .contains("\"event\":\"stopped\"").contains("\"status\":422").contains("\"status\":413").contains("\"status\":414");
         assertThat(String.join("\n", stderr)).contains("\"logger\":\"io.helidon.").contains("\"level\":\"warning\",\"logger\":\"slay400.gateway\"")
-                .doesNotContain("There is no Helidon logging implementation");
+                .doesNotContain("There is no Helidon logging implementation")
+                // Helidon's own shutdown hook is off: the gateway's hook is the one stop.
+                .doesNotContain("Shutdown requested by JVM shutting down");
         // Nothing of the hostile request reached a line as a value.
         assertThat(String.join("\n", stdout) + String.join("\n", stderr)).doesNotContain("\"level\":\"error\",\"x\"").doesNotContain("%0A%22");
     }
@@ -111,6 +134,19 @@ class OneVoiceTest {
             Thread.sleep(100);
         }
         throw new AssertionError("no line with " + text + " in " + file.getFileName() + ":\n" + (Files.exists(file) ? Files.readString(file) : ""));
+    }
+
+    /** The status of a GET over a new connection, or -1 when no connection could be made or no status came back. */
+    private static int status(int port, String path) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+            socket.setSoTimeout(5000);
+            socket.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            String head = new String(socket.getInputStream().readNBytes(12), StandardCharsets.ISO_8859_1);
+            return head.startsWith("HTTP/1.1 ") ? Integer.parseInt(head.substring(9, 12)) : -1;
+        } catch (IOException | NumberFormatException e) {
+            return -1;
+        }
     }
 
     /** Sends the bytes as they are and reads until the server closes the connection. */

@@ -71,7 +71,9 @@ public final class HelidonServer {
      */
     static WebServer start(Started started, ServerLimits limits) {
         Gateway gateway = started.gateway();
-        WebServerConfig.Builder builder = WebServer.builder();
+        // Without Helidon's own shutdown hook: the JVM runs hooks at the same time, so with two of them the listeners could begin to
+        // close before readiness is cleared. The gateway's hook (Main) is the one stop, through stop() below (review of PR #13).
+        WebServerConfig.Builder builder = WebServer.builder().shutdownHook(false);
         listener(builder, limits, gateway)
                 .host(started.config().address())
                 .port(started.config().port())

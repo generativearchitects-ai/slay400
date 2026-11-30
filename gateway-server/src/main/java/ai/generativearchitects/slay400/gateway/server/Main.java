@@ -161,6 +161,8 @@ public final class Main {
         // On SIGTERM: the listeners stop taking connections and wait at most HelidonServer.SHUTDOWN_GRACE for the requests in
         // flight; then the poll thread stops and the backends close.
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            // Ready is off before the stopping line is written: from that line on, /health/ready never answers 200 again.
+            started.gateway().ready(false);
             System.out.println("{\"event\":\"stopping\"}");
             HelidonServer.stop(server, started.gateway());
             started.close();
