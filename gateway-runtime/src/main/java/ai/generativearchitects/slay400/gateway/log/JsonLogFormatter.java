@@ -35,7 +35,8 @@ public final class JsonLogFormatter extends Formatter {
 
     @Override
     public String format(LogRecord record) {
-        LogFields fields = fields(record);
+        LogFields given = fields(record);
+        LogFields fields = given == null ? LogFields.none() : given;
         StringBuilder out = new StringBuilder(256);
         boolean[] truncated = {false};
         out.append("{\"time\":");
@@ -45,7 +46,7 @@ public final class JsonLogFormatter extends Formatter {
         out.append(",\"logger\":");
         quote(out, record.getLoggerName() == null ? "" : record.getLoggerName());
         out.append(",\"message\":");
-        quote(out, bounded(LogRedaction.apply(message(record)), MAX_MESSAGE, truncated));
+        quote(out, bounded(LogRedaction.apply(message(record, given)), MAX_MESSAGE, truncated));
         field(out, "tenant", fields.tenant());
         field(out, "environment", fields.environment());
         field(out, "operation", fields.operation());
@@ -84,14 +85,22 @@ public final class JsonLogFormatter extends Formatter {
                 }
             }
         }
-        return LogFields.none();
+        return null;
     }
 
-    /** The message with its parameters, as Java logging formats it; a message that cannot be formatted is taken as it is. */
-    private String message(LogRecord record) {
+    /**
+     * The message. A record of the gateway, which carries its {@link LogFields} as a parameter, has a message that is not a
+     * pattern: it holds text from outside (a reason, a program name, the text of an exception), so it is taken as written, with
+     * its apostrophes and braces. A record with real parameters, as Helidon writes them, is formatted as Java logging formats
+     * it; one that cannot be formatted is taken as it is.
+     */
+    private String message(LogRecord record, LogFields fields) {
         String raw = record.getMessage();
         if (raw == null) {
             return "";
+        }
+        if (fields != null) {
+            return raw;
         }
         try {
             return formatMessage(record);

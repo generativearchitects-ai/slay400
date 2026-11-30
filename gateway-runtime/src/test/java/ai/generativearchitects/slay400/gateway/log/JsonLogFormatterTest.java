@@ -113,6 +113,22 @@ class JsonLogFormatterTest {
     }
 
     @Test
+    void aMessageOfTheGatewayIsTakenAsWrittenNotAsAPattern() {
+        LogFields fields = LogFields.of("acme", "test").correlationId("c-1");
+        for (String text : java.util.List.of("Program call failed: can't read {0} of 'LIB' {1}", "two '' quotes", "a {0} that would pull a field",
+                "an open { brace", "a {1,number} format")) {
+            assertThat(formatter.format(record(Level.WARNING, text, fields))).contains("\"message\":\"" + text.replace("\"", "\\\"") + "\"")
+                    .contains("\"tenant\":\"acme\"");
+        }
+    }
+
+    @Test
+    void aRecordWithRealParametersAsHelidonWritesThemIsStillFormatted() {
+        assertThat(formatter.format(record(Level.INFO, "{0} bound for socket ''{1}''", "http://127.0.0.1:8080", "@default")))
+                .contains("\"message\":\"http://127.0.0.1:8080 bound for socket '@default'\"");
+    }
+
+    @Test
     void installedLoggingWritesEveryRecordOfEveryLoggerAsOneLineAndNeverTwoHandlers() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         PrintStream stream = new PrintStream(bytes, true, StandardCharsets.UTF_8);
