@@ -1,5 +1,5 @@
 #!/bin/sh
-# TLS and the management listener: the API listener with a certificate, the health checks on the management listener.
+# TLS and metrics: the API listener with a certificate, the health checks and the metrics on the management listener.
 set -eu
 
 # region: install-slay400
@@ -62,6 +62,10 @@ curl -s -w '\n' http://127.0.0.1:9090/health/ready
 
 # region: no-operation
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9090/acme/test/orders/1001/status
+# endregion
+
+# region: metrics
+curl -s http://127.0.0.1:9090/metrics | grep -E '^rpgapi_(requests_total\{tenant="acme"|bundle_info|ready )'
 # endregion
 
 # region: stop

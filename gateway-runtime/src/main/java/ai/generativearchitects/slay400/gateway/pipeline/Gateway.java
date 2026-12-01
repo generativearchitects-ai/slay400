@@ -3,6 +3,7 @@ package ai.generativearchitects.slay400.gateway.pipeline;
 import ai.generativearchitects.slay400.gateway.call.CallContext;
 import ai.generativearchitects.slay400.gateway.call.CallOutcome;
 import ai.generativearchitects.slay400.gateway.log.LogFields;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 import ai.generativearchitects.slay400.http.HttpBinding;
 import ai.generativearchitects.slay400.http.ProblemDetails;
 import ai.generativearchitects.slay400.http.ProblemKind;
@@ -61,6 +62,7 @@ public final class Gateway {
 
     private volatile ServedSet current;
     private volatile boolean ready;
+    private final Metrics metrics;
     private final ReadLimits limits;
     private final Consumer<String> accessLog;
 
@@ -70,6 +72,17 @@ public final class Gateway {
      * @param accessLog receives the one JSON line of every request
      */
     public Gateway(ServedSet served, ReadLimits limits, Consumer<String> accessLog) {
+        this(served, limits, accessLog, new Metrics());
+    }
+
+    /**
+     * @param served    what the gateway serves first
+     * @param limits    what a request body may be
+     * @param accessLog receives the one JSON line of every request
+     * @param metrics   where every request and call is counted
+     */
+    public Gateway(ServedSet served, ReadLimits limits, Consumer<String> accessLog, Metrics metrics) {
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
         this.current = Objects.requireNonNull(served, "served");
         this.limits = Objects.requireNonNull(limits, "limits");
         this.accessLog = Objects.requireNonNull(accessLog, "accessLog");
@@ -84,6 +97,11 @@ public final class Gateway {
      */
     public Gateway(Map<String, TenantRuntime> tenants, ReadLimits limits, Consumer<String> accessLog) {
         this(new ServedSet(tenants, List.of()), limits, accessLog);
+    }
+
+    /** Where every request and call is counted (kickoff 11, Part B). */
+    public Metrics metrics() {
+        return metrics;
     }
 
     /** The set served now. */
@@ -127,6 +145,11 @@ public final class Gateway {
         String correlationId = correlationId(request.headers());
         Trace trace = new Trace();
         RuntimeResponse response;
+        // The health checks are not requests of the API (decision 157): they keep their access line and are counted nowhere.
+        boolean counted = !isHealth(request.rawPath());
+        if (counted) {
+            metrics.enter();
+        }
         try {
             response = process(current, request, correlationId, trace);
         } catch (ClientGoneException e) {
@@ -141,7 +164,13 @@ public final class Gateway {
             trace.problems.add(ProblemKind.INTERNAL_ERROR.type().substring(ProblemKind.INTERNAL_ERROR.type().lastIndexOf('/') + 1));
             response = problem(ProblemDetails.of(ProblemKind.INTERNAL_ERROR, ""), trace, correlationId, Map.of());
         }
-        long millis = (System.nanoTime() - started) / 1_000_000;
+        long nanos = System.nanoTime() - started;
+        if (counted) {
+            metrics.leave();
+            // Labels only from what was matched in the configuration and the bundles; empty otherwise, never from the request.
+            metrics.request(label(trace.tenant), label(trace.environment), label(trace.operationId), response.status(), nanos);
+        }
+        long millis = nanos / 1_000_000;
         access(new AccessRecord(time, Optional.ofNullable(trace.tenant), Optional.ofNullable(trace.environment),
                 Optional.ofNullable(trace.operationId), method(request.method()), Optional.ofNullable(trace.route), Optional.ofNullable(trace.bundle),
                 Optional.ofNullable(trace.bundleVersion), response.status(), millis,
@@ -160,9 +189,33 @@ public final class Gateway {
      * @param problem       the slug of the problem type of the answer, or {@code about:blank}
      */
     public void refused(String method, int status, String correlationId, String problem) {
+        refused(method, status, correlationId, problem, true);
+    }
+
+    /**
+     * As {@link #refused(String, int, String, String)}; {@code counted} is false for what the management listener answers, which
+     * is no request of the API and is counted nowhere (decision 157).
+     */
+    public void refused(String method, int status, String correlationId, String problem, boolean counted) {
+        if (counted) {
+            metrics.outside(status);
+        }
         try {
             access(new AccessRecord(Instant.now(), Optional.empty(), Optional.empty(), Optional.empty(), method(method == null ? "" : method),
                     Optional.empty(), status, 0, correlationId, List.of(problem)));
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.ERROR, "The access log failed", e);
+        }
+    }
+
+    /**
+     * Writes the access line of a request answered outside the pipeline without a problem, such as a read of {@code /metrics}
+     * on the management listener. It is no request of the API and is counted nowhere (decision 157). Never throws.
+     */
+    public void answered(String method, int status, String correlationId) {
+        try {
+            access(new AccessRecord(Instant.now(), Optional.empty(), Optional.empty(), Optional.empty(), method(method == null ? "" : method),
+                    Optional.empty(), status, 0, correlationId, List.of()));
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.ERROR, "The access log failed", e);
         }
@@ -174,6 +227,15 @@ public final class Gateway {
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.ERROR, "The access log failed", e);
         }
+    }
+
+    /** Whether a path is one of the health checks, which are answered on both listeners and counted nowhere. */
+    static boolean isHealth(String path) {
+        return path.equals("/health/live") || path.equals("/health/ready");
+    }
+
+    private static String label(String value) {
+        return value == null ? "" : value;
     }
 
     /** The fields of a log record about this request: what the pipeline knows of it so far. */
@@ -239,21 +301,28 @@ public final class Gateway {
         if (encoded.parameters().isEmpty()) {
             return invalid(encoded.problems(), trace, correlationId);
         }
+        long callStarted = System.nanoTime();
         CallOutcome outcome = environment.caller().call(new CallContext(tenant.name(), environment.name(), correlationId),
                 found.operation(), encoded.parameters().get());
+        long callNanos = System.nanoTime() - callStarted;
         switch (outcome) {
             case CallOutcome.Unavailable ignored -> {
+                metrics.call(tenant.name(), environment.name(), environment.backend(), Metrics.CallOutcome.CONNECTION, callNanos);
                 return kind(ProblemKind.UNAVAILABLE, trace, correlationId);
             }
             case CallOutcome.TimedOut ignored -> {
+                metrics.call(tenant.name(), environment.name(), environment.backend(), Metrics.CallOutcome.TIMEOUT, callNanos);
                 return kind(ProblemKind.TIMEOUT, trace, correlationId);
             }
             case CallOutcome.Failed failed -> {
+                metrics.call(tenant.name(), environment.name(), environment.backend(), Metrics.CallOutcome.OTHER, callNanos);
                 LOG.log(System.Logger.Level.WARNING, "Program call failed: " + failed.reason(), fields(trace, correlationId));
                 return kind(ProblemKind.PROGRAM_CALL_FAILED, trace, correlationId);
             }
             case CallOutcome.Returned returned -> {
                 DecodeResult decoded = compiled.codec().decode(returned.output());
+                metrics.call(tenant.name(), environment.name(), environment.backend(),
+                        decoded.error().isPresent() ? Metrics.CallOutcome.PROGRAM_ERROR : Metrics.CallOutcome.OK, callNanos);
                 if (!decoded.problems().isEmpty()) {
                     decoded.problems().forEach(p -> trace.problems.add(p.code()));
                     if (decoded.problems().stream().anyMatch(p -> p.code().equals(RESPONSE_LIMIT))) {

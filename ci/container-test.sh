@@ -121,6 +121,15 @@ done
 [ "$SERVED" = yes ] || fail "version 1.1.0 is not served"
 docker logs "$NAME" 2>&1 | grep '"event":"reloaded"'
 
+echo "== /metrics, scraped once from the running container (kickoff 11, Part B)"
+METRICS=$(curl -fsS -D "$WORK/metrics.head" "http://$MANAGEMENT/metrics") || fail "no /metrics on the management listener"
+echo "$METRICS"
+tr -d '\r' < "$WORK/metrics.head" | grep -i '^content-type: text/plain; version=0.0.4$' >/dev/null || fail "/metrics is not text/plain; version=0.0.4"
+echo "$METRICS" | grep '^rpgapi_ready 1$' >/dev/null || fail "/metrics does not say ready"
+echo "$METRICS" | grep '^rpgapi_bundle_info{tenant="acme",name="shop",version="1.1.0"} 1$' >/dev/null || fail "/metrics does not name the bundle served"
+echo "$METRICS" | grep '^rpgapi_reloads_total{outcome="switched"} 1$' >/dev/null || fail "/metrics does not count the reload"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://$API/metrics")" = "404" ] || fail "/metrics on the API listener"
+
 echo "== SIGTERM"
 STARTED=$(date +%s%N)
 docker stop --time 10 "$NAME" >/dev/null
@@ -130,6 +139,24 @@ echo "Stopped in $(( (STOPPED - STARTED) / 1000000 )) ms, exit code $CODE"
 docker logs "$NAME" 2>&1 | grep '"event":"stopped"' >/dev/null || fail "the gateway did not report that it stopped"
 # A JVM that ends on SIGTERM through its shutdown hooks exits with 128 + 15.
 [ "$CODE" -eq 143 ] || fail "exit code $CODE after SIGTERM, not 143"
+# Every line the running gateway wrote, on either stream, is one JSON object (kickoff 11, A2): this is where a missing service
+# file of the gateway's logging provider would show, as a line of Helidon's text.
+docker logs "$NAME" > "$WORK/run1.out" 2> "$WORK/run1.err"
+python3 - "$WORK/run1.out" "$WORK/run1.err" <<'PYTHON' || fail "a line of the container's log is not one JSON object"
+import json, sys
+bad = 0
+for name in sys.argv[1:]:
+    with open(name, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            try:
+                if not isinstance(json.loads(line), dict):
+                    raise ValueError("not an object")
+            except ValueError:
+                bad += 1
+                print(f"{name}:{number}: {line.rstrip()[:200]}")
+print(f"{bad} line(s) that are not one JSON object")
+sys.exit(1 if bad else 0)
+PYTHON
 docker rm "$NAME" >/dev/null
 
 echo "== Run 2: a stub of JTOpen mounted at /opt/slay400/ext"

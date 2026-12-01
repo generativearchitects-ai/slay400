@@ -40,10 +40,29 @@ The documentation is in [`docs/`](https://github.com/generativearchitects-ai/sla
 - [Serve with a mock](https://github.com/generativearchitects-ai/slay400/blob/main/docs/get-started/serve-with-a-mock/index.md): the quickstart's bundle, served and called, without an IBM i.
 - [Call a program on IBM i](https://github.com/generativearchitects-ai/slay400/blob/main/docs/tutorials/call-a-program-on-ibm-i/index.md) and [Publish a new version](https://github.com/generativearchitects-ai/slay400/blob/main/docs/tutorials/publish-a-new-version/index.md).
 - Guides: [Tenants and environments](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tenants-and-environments/index.md), [Credentials](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/credentials/index.md),
-  [TLS and the management listener](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tls-and-metrics/index.md).
+  [TLS and metrics](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tls-and-metrics/index.md).
 - Reference: [configuration](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/configuration/index.md), [URLs and routes](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/urls-and-routes/index.md),
-  [errors](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/errors/index.md), [logs](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/logs/index.md).
+  [errors](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/errors/index.md), [logs](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/logs/index.md), [metrics](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/metrics/index.md).
 - Concepts: [How a call works](https://github.com/generativearchitects-ai/slay400/blob/main/docs/concepts/how-a-call-works/index.md).
+
+## Metrics
+
+The management listener serves `/metrics` in the Prometheus text format 0.0.4, also while the gateway is not ready; the API
+listener never does. Labels come from the configuration and the bundles, never from a request. The
+[metrics reference](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/metrics/index.md) gives each one's type, labels and meaning.
+
+| Metric | What |
+|---|---|
+| `rpgapi_requests_total` | requests, by tenant, environment, operation and status |
+| `rpgapi_request_duration_seconds` | time of a request (histogram) |
+| `rpgapi_backend_calls_total` | calls of a program, by backend and outcome |
+| `rpgapi_backend_call_duration_seconds` | time of a call (histogram) |
+| `rpgapi_requests_in_flight` | requests in the pipeline now |
+| `rpgapi_pool_connections` | connections of an ibmi environment's pool: in use, idle, max |
+| `rpgapi_reloads_total` | reloads of the bundle files: switched, refused, failed |
+| `rpgapi_bundle_info` | the bundles served now |
+| `rpgapi_tls_certificate_expiry_seconds` | when the certificate expires, with TLS |
+| `rpgapi_ready` | 1 while `/health/ready` answers 200 |
 
 ## JTOpen for the ibmi backend
 

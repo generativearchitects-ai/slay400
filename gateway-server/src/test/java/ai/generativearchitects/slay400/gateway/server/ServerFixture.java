@@ -31,6 +31,8 @@ final class ServerFixture implements AutoCloseable {
     final int management;
     final List<String> log = new CopyOnWriteArrayList<>();
     private final WebServer server;
+    /** The started gateway, for a test that changes its readiness or reads its metrics. */
+    final ai.generativearchitects.slay400.gateway.load.Started started;
 
     ServerFixture(Path dir) {
         this(dir, ServerLimits.DEFAULTS);
@@ -43,7 +45,8 @@ final class ServerFixture implements AutoCloseable {
         // A free port for the management listener too, so that no test needs its default port.
         String config = Fixtures.SHOP_CONFIG.replace("tenants:", "server:\n  port: " + port + "\nmanagement:\n  port: " + ports[1] + "\ntenants:");
         StartResult result = Fixtures.start(dir, config, Map.of(), log);
-        server = HelidonServer.start(result.started().orElseThrow(() -> new IllegalStateException(result.diagnostics().toString())), limits);
+        started = result.started().orElseThrow(() -> new IllegalStateException(result.diagnostics().toString()));
+        server = HelidonServer.start(started, limits);
         // The server's own access lines go to the same list as the pipeline's.
     }
 

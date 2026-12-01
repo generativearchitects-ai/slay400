@@ -1,7 +1,9 @@
 package ai.generativearchitects.slay400.gateway.server;
 
 import ai.generativearchitects.slay400.gateway.config.ManagementConfig;
+import ai.generativearchitects.slay400.gateway.call.OpenBackend;
 import ai.generativearchitects.slay400.gateway.load.TlsWatcher;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 import ai.generativearchitects.slay400.gateway.tls.TlsMaterial;
 import io.helidon.common.tls.Tls;
 import io.helidon.webserver.ListenerConfig;
@@ -74,15 +76,15 @@ public final class HelidonServer {
         // Without Helidon's own shutdown hook: the JVM runs hooks at the same time, so with two of them the listeners could begin to
         // close before readiness is cleared. The gateway's hook (Main) is the one stop, through stop() below (review of PR #13).
         WebServerConfig.Builder builder = WebServer.builder().shutdownHook(false);
-        listener(builder, limits, gateway)
+        listener(builder, limits, gateway, true)
                 .host(started.config().address())
                 .port(started.config().port())
                 .routing(routing -> routing.any((req, res) -> handle(gateway, limits, req, res)));
         started.tls().ifPresent(watcher -> builder.tls(tls(watcher.current())));
         ManagementConfig management = started.config().management();
         if (management.enabled()) {
-            builder.putSocket(MANAGEMENT, socket -> listener(socket, limits, gateway).host(management.address()).port(management.port()));
-            builder.routing(MANAGEMENT, routing -> routing.any((req, res) -> management(gateway, limits, req, res)));
+            builder.putSocket(MANAGEMENT, socket -> listener(socket, limits, gateway, false).host(management.address()).port(management.port()));
+            builder.routing(MANAGEMENT, routing -> routing.any((req, res) -> management(started, limits, req, res)));
         }
         WebServer server = builder.build().start();
         started.tls().ifPresent(watcher -> watcher.onChange(material -> server.reloadTls(tls(material))));
@@ -110,7 +112,11 @@ public final class HelidonServer {
     }
 
     /** What both listeners have: the limits, HTTP/1 only, and the problem bodies of what Helidon answers by itself. */
-    private static <B extends ListenerConfig.BuilderBase<B, ?>> B listener(B builder, ServerLimits limits, Gateway gateway) {
+    /**
+     * {@code counted}: whether what this listener refuses by itself is counted in the metrics; true for the API listener, false for
+     * the management listener, whose requests are no requests of the API (decision 157).
+     */
+    private static <B extends ListenerConfig.BuilderBase<B, ?>> B listener(B builder, ServerLimits limits, Gateway gateway, boolean counted) {
         return builder
                 .maxPayloadSize(limits.maxPayloadBytes())
                 .maxTcpConnections(limits.maxConnections())
@@ -123,7 +129,7 @@ public final class HelidonServer {
                 // request line without an answer instead of answering it 400.
                 .protocolsDiscoverServices(false)
                 .addProtocol(Http1Config.builder().maxPrologueLength(limits.maxRequestLineBytes()).maxHeadersSize(limits.maxHeadersBytes()).build())
-                .directHandlers(directHandlers(gateway))
+                .directHandlers(directHandlers(gateway, counted))
                 // Helidon passes the message of what it refuses to the direct handler only with includeEntity; it is how the handler
                 // tells headers over the limit (Header size exceeded) from another bad request, to answer them 431 (kickoff 11, A3).
                 // The handler never puts that message in an answer: the body is the gateway's problem body.
@@ -131,22 +137,71 @@ public final class HelidonServer {
                 .shutdownGracePeriod(SHUTDOWN_GRACE);
     }
 
-    /** The management listener: the health paths, through the pipeline as on the API listener; anything else is 404. */
-    private static void management(Gateway gateway, ServerLimits limits, ServerRequest req, ServerResponse res) {
+    /** The content type of {@code /metrics}: the Prometheus text exposition format 0.0.4 (kickoff 11, Part B). */
+    static final String METRICS_CONTENT_TYPE = "text/plain; version=0.0.4";
+
+    /**
+     * The management listener: the health paths, through the pipeline as on the API listener; {@code /metrics}, also while the
+     * gateway is not ready; anything else is 404.
+     */
+    private static void management(Started started, ServerLimits limits, ServerRequest req, ServerResponse res) {
+        Gateway gateway = started.gateway();
         String path = req.prologue().uriPath().rawPath();
         if (path.equals("/health/live") || path.equals("/health/ready")) {
             handle(gateway, limits, req, res);
             return;
         }
+        if (path.equals("/metrics")) {
+            metrics(started, req, res);
+            return;
+        }
         String correlationId = UUID.randomUUID().toString();
         ProblemDetails problem = ProblemDetails.of(ProblemKind.NOT_FOUND, "");
-        gateway.refused(req.prologue().method().text(), problem.status(), correlationId, slug(problem.type()));
+        gateway.refused(req.prologue().method().text(), problem.status(), correlationId, slug(problem.type()), false);
         res.status(Status.create(problem.status()));
         res.header("X-Content-Type-Options", "nosniff");
         res.header("Cache-Control", "no-store");
         res.header(Gateway.CORRELATION_HEADER, correlationId);
         res.header(HeaderNames.CONTENT_TYPE.defaultCase(), ProblemDetails.CONTENT_TYPE);
         res.send(problem.withContext("", "", correlationId).toJson());
+    }
+
+    /**
+     * {@code GET /metrics}: 200 with the metrics in the text format; any other method is 405 with {@code Allow: GET}. The read takes
+     * what only its moment knows, the set served, readiness, the pools and the certificate, and takes no lock a request waits for.
+     */
+    private static void metrics(Started started, ServerRequest req, ServerResponse res) {
+        Gateway gateway = started.gateway();
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        for (Header header : req.headers()) {
+            headers.computeIfAbsent(header.name(), name -> new ArrayList<>()).addAll(header.allValues());
+        }
+        String correlationId = Gateway.correlationId(headers);
+        String method = req.prologue().method().text();
+        res.header("X-Content-Type-Options", "nosniff");
+        res.header("Cache-Control", "no-store");
+        res.header(Gateway.CORRELATION_HEADER, correlationId);
+        if (!method.equals("GET")) {
+            ProblemDetails problem = ProblemDetails.of(ProblemKind.METHOD_NOT_ALLOWED, "");
+            gateway.refused(method, problem.status(), correlationId, slug(problem.type()), false);
+            res.status(Status.create(problem.status()));
+            res.header("Allow", "GET");
+            res.header(HeaderNames.CONTENT_TYPE.defaultCase(), ProblemDetails.CONTENT_TYPE);
+            res.send(problem.withContext("", "", correlationId).toJson());
+            return;
+        }
+        List<Metrics.PoolGauge> pools = new ArrayList<>();
+        for (OpenBackend backend : started.backends()) {
+            if (backend instanceof Metrics.PoolGauge pool) {
+                pools.add(pool);
+            }
+        }
+        String text = gateway.metrics().render(new Metrics.Snapshot(gateway.served(), gateway.ready(), pools,
+                started.tls().map(watcher -> watcher.current().notAfter())));
+        gateway.answered(method, 200, correlationId);
+        res.status(Status.OK_200);
+        res.header(HeaderNames.CONTENT_TYPE.defaultCase(), METRICS_CONTENT_TYPE);
+        res.send(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static void handle(Gateway gateway, ServerLimits limits, ServerRequest req, ServerResponse res) {
@@ -247,7 +302,7 @@ public final class HelidonServer {
     }
 
     /** Problem bodies, and an access line without tenant, for what Helidon answers by itself. */
-    private static DirectHandlers directHandlers(Gateway gateway) {
+    private static DirectHandlers directHandlers(Gateway gateway, boolean counted) {
         DirectHandler handler = (request, type, status, responseHeaders, message) -> {
             int code = status(type, status.code(), message);
             ProblemDetails problem = ProblemKind.forStatus(code).map(kind -> ProblemDetails.of(kind, ""))
@@ -257,7 +312,7 @@ public final class HelidonServer {
             responseHeaders.set(HeaderNames.create("X-Content-Type-Options"), "nosniff");
             responseHeaders.set(HeaderNames.CACHE_CONTROL, "no-store");
             responseHeaders.set(HeaderNames.create(Gateway.CORRELATION_HEADER), correlationId);
-            gateway.refused(request.method(), problem.status(), correlationId, slug(problem.type()));
+            gateway.refused(request.method(), problem.status(), correlationId, slug(problem.type()), counted);
             return DirectHandler.TransportResponse.builder()
                     .status(httpStatus(problem.status()))
                     .headers(responseHeaders)

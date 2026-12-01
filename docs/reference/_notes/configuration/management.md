@@ -1,1 +1,1 @@
-The management listener speaks plain HTTP and serves the health checks `/health/live` and `/health/ready`. Keep it on an address that only your monitoring reaches.
+The management listener speaks plain HTTP and serves the health checks `/health/live` and `/health/ready`, and the metrics at `/metrics` (see the [metrics reference](/docs/reference/metrics/)). Keep it on an address that only your monitoring reaches.

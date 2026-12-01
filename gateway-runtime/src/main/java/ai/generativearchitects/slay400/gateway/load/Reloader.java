@@ -5,6 +5,7 @@ import ai.generativearchitects.slay400.gateway.call.OpenBackend;
 import ai.generativearchitects.slay400.gateway.config.Backend;
 import ai.generativearchitects.slay400.gateway.config.GatewayConfig;
 import ai.generativearchitects.slay400.gateway.pipeline.CompiledOperation;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 import ai.generativearchitects.slay400.gateway.pipeline.Gateway;
 import ai.generativearchitects.slay400.gateway.pipeline.ServedSet;
 import ai.generativearchitects.slay400.http.ReadLimits;
@@ -95,6 +96,7 @@ public final class Reloader implements AutoCloseable {
             String what = e.getClass().getName() + ": " + e.getMessage();
             if (!what.equals(failure)) {
                 failure = what;
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
                 LOG.log(System.Logger.Level.WARNING, "The bundle files could not be polled (" + e.getClass().getSimpleName()
                         + "); the running set stays. The polls go on; this is reported again only if the failure changes", e);
             }
@@ -151,6 +153,7 @@ public final class Reloader implements AutoCloseable {
             try {
                 next = GatewayLoader.assemble(compiled.drafts(), backends);
             } catch (RuntimeException e) {
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
                 LOG.log(System.Logger.Level.WARNING, "The bundles changed but cannot be served (" + e.getClass().getSimpleName() + "); the running set stays", e);
                 refused = now;
                 refusedContent = content;
@@ -163,6 +166,7 @@ public final class Reloader implements AutoCloseable {
             refused = null;
             refusedContent = null;
             long millis = (options.nanoTime().getAsLong() - started) / 1_000_000;
+            gateway.metrics().reload(Metrics.ReloadOutcome.SWITCHED);
             event(switchLine(before, next, millis));
         }
     }
@@ -170,6 +174,7 @@ public final class Reloader implements AutoCloseable {
     private void refuse(BundleListing now, Map<String, List<String>> content, List<Diagnostic> diagnostics) {
         refused = now;
         refusedContent = content;
+        gateway.metrics().reload(Metrics.ReloadOutcome.REFUSED);
         LOG.log(System.Logger.Level.WARNING, "The bundles changed but cannot be served; the running set stays.\n"
                 + TextReport.render(new Report("reload", config.file().toAbsolutePath().getParent(), diagnostics)));
     }
@@ -267,6 +272,7 @@ public final class Reloader implements AutoCloseable {
             try {
                 pollAll();
             } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
                 LOG.log(System.Logger.Level.ERROR, "A poll of the bundle files failed", e);
             }
         }

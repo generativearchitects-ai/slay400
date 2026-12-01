@@ -35,6 +35,7 @@ final class ConnectionPool implements AutoCloseable {
     private final Duration wait;
     private final LogFields where;
     private final Semaphore permits;
+    private final int maxConnections;
     private final Deque<IbmiConnection> idle = new ArrayDeque<>();
     private volatile boolean signOnRefused;
     private volatile boolean closed;
@@ -50,6 +51,7 @@ final class ConnectionPool implements AutoCloseable {
         this.wait = Objects.requireNonNull(wait, "wait");
         this.where = Objects.requireNonNull(where, "where");
         this.permits = new Semaphore(maxConnections, true);
+        this.maxConnections = maxConnections;
     }
 
     /**
@@ -174,5 +176,22 @@ final class ConnectionPool implements AutoCloseable {
             case LIBRARY_LIST -> "the library list cannot be set (" + failure.getMessage() + ")";
             case BROKEN -> "the connection does not work (" + failure.getMessage() + ")";
         };
+    }
+
+    /** Connections lent to a call now, for the metrics (kickoff 11, Part B). */
+    int inUse() {
+        return maxConnections - permits.availablePermits();
+    }
+
+    /** Connections open and free now, for the metrics. */
+    int idleCount() {
+        synchronized (idle) {
+            return idle.size();
+        }
+    }
+
+    /** The most connections the pool opens, for the metrics. */
+    int maxConnections() {
+        return maxConnections;
     }
 }

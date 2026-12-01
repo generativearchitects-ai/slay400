@@ -383,6 +383,24 @@ class IbmiCallerTest {
     }
 
     @Test
+    void theOpenEnvironmentIsAGaugeOfItsPool() {
+        // The connection of the start's check is idle; none is lent; the pool opens at most 3 (kickoff 11, Part B).
+        FakeIbmi fake = new FakeIbmi();
+        IbmiBackend.Environment backend = (IbmiBackend.Environment) start(fake, 3, Duration.ofSeconds(5), true).backend().orElseThrow();
+        assertThat(backend.tenant()).isEqualTo("acme");
+        assertThat(backend.environment()).isEqualTo(environment(3).name());
+        assertThat(backend.inUse()).isZero();
+        assertThat(backend.idle()).isEqualTo(1);
+        assertThat(backend.max()).isEqualTo(3);
+        // After a call the connection is back and idle.
+        assertThat(backend.callerFor(List.copyOf(operations.values())).call(CONTEXT, operations.get("tstwait"), waitInput()))
+                .isInstanceOf(CallOutcome.Returned.class);
+        assertThat(backend.inUse()).isZero();
+        assertThat(backend.idle()).isEqualTo(1);
+        backend.close();
+    }
+
+    @Test
     void everySetGetsItsOwnCallerOverTheSamePool() {
         FakeIbmi fake = new FakeIbmi();
         IbmiBackend.Environment backend = (IbmiBackend.Environment) start(fake, 1, Duration.ofSeconds(5), true).backend().orElseThrow();

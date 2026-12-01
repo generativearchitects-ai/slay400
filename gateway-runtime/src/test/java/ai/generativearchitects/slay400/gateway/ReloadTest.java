@@ -427,6 +427,12 @@ class ReloadTest {
 
     // ---- all or nothing
 
+    /** The metrics of the running gateway as /metrics writes them. */
+    private static String reloads(Started started) {
+        return started.gateway().metrics().render(new ai.generativearchitects.slay400.gateway.metrics.Metrics.Snapshot(started.gateway().served(),
+                started.gateway().ready(), java.util.List.of(), java.util.Optional.empty()));
+    }
+
     /** Starts on orders 1.0.0, puts {@code broken} beside it, and checks that the old set answers and one warning is logged. */
     private void refused(Path broken, String... codes) {
         Path folder = dir.resolve("bundles");
@@ -447,11 +453,14 @@ class ReloadTest {
             assertThat(warnings(log).get(0)).doesNotContain("slay400-bundles-");
         }
         assertThat(events).isEmpty();
+        // Counted as one refused reload (kickoff 11, Part B).
+        assertThat(reloads(started)).contains("rpgapi_reloads_total{outcome=\"switched\"} 0").contains("rpgapi_reloads_total{outcome=\"refused\"} 1");
         // A later good set is loaded.
         place(items("1.0.0"), folder.resolve("b-new.rpgapi"));
         settle(started);
         assertThat(bundles(started)).containsExactly("orders@1.0.0", "items@1.0.0");
         assertThat(items(started)).isEqualTo(200);
+        assertThat(reloads(started)).contains("rpgapi_reloads_total{outcome=\"switched\"} 1").contains("rpgapi_reloads_total{outcome=\"refused\"} 1");
         started.close();
     }
 
