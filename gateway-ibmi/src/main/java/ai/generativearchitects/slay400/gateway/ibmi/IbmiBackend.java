@@ -2,6 +2,7 @@ package ai.generativearchitects.slay400.gateway.ibmi;
 
 import ai.generativearchitects.slay400.gateway.log.LogFields;
 import ai.generativearchitects.slay400.gateway.log.LogRedaction;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 
 import ai.generativearchitects.slay400.gateway.call.BackendProvider;
 import ai.generativearchitects.slay400.gateway.call.BackendStart;
@@ -85,7 +86,7 @@ public final class IbmiBackend implements BackendProvider {
      * The open backend of one environment: its pool, kept across reloads. Each set of bundles gets a caller with its own
      * layouts over this pool.
      */
-    static final class Environment implements OpenBackend {
+    static final class Environment implements OpenBackend, Metrics.PoolGauge {
         private final ConnectionPool pool;
         private final Duration timeout;
         private final Redactor redactor;
@@ -98,6 +99,31 @@ public final class IbmiBackend implements BackendProvider {
             this.redactor = redactor;
             this.where = where;
             this.redaction = redaction;
+        }
+
+        @Override
+        public String tenant() {
+            return where.tenant().orElse("");
+        }
+
+        @Override
+        public String environment() {
+            return where.environment().orElse("");
+        }
+
+        @Override
+        public int inUse() {
+            return pool.inUse();
+        }
+
+        @Override
+        public int idle() {
+            return pool.idleCount();
+        }
+
+        @Override
+        public int max() {
+            return pool.maxConnections();
         }
 
         /** The pool of the environment, the same object for every set. */

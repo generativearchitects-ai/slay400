@@ -1,7 +1,9 @@
 package ai.generativearchitects.slay400.gateway.server;
 
 import ai.generativearchitects.slay400.gateway.config.ManagementConfig;
+import ai.generativearchitects.slay400.gateway.call.OpenBackend;
 import ai.generativearchitects.slay400.gateway.load.TlsWatcher;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 import ai.generativearchitects.slay400.gateway.tls.TlsMaterial;
 import io.helidon.common.tls.Tls;
 import io.helidon.webserver.ListenerConfig;
@@ -82,7 +84,7 @@ public final class HelidonServer {
         ManagementConfig management = started.config().management();
         if (management.enabled()) {
             builder.putSocket(MANAGEMENT, socket -> listener(socket, limits, gateway).host(management.address()).port(management.port()));
-            builder.routing(MANAGEMENT, routing -> routing.any((req, res) -> management(gateway, limits, req, res)));
+            builder.routing(MANAGEMENT, routing -> routing.any((req, res) -> management(started, limits, req, res)));
         }
         WebServer server = builder.build().start();
         started.tls().ifPresent(watcher -> watcher.onChange(material -> server.reloadTls(tls(material))));
@@ -131,11 +133,22 @@ public final class HelidonServer {
                 .shutdownGracePeriod(SHUTDOWN_GRACE);
     }
 
-    /** The management listener: the health paths, through the pipeline as on the API listener; anything else is 404. */
-    private static void management(Gateway gateway, ServerLimits limits, ServerRequest req, ServerResponse res) {
+    /** The content type of {@code /metrics}: the Prometheus text exposition format 0.0.4 (kickoff 11, Part B). */
+    static final String METRICS_CONTENT_TYPE = "text/plain; version=0.0.4";
+
+    /**
+     * The management listener: the health paths, through the pipeline as on the API listener; {@code /metrics}, also while the
+     * gateway is not ready; anything else is 404.
+     */
+    private static void management(Started started, ServerLimits limits, ServerRequest req, ServerResponse res) {
+        Gateway gateway = started.gateway();
         String path = req.prologue().uriPath().rawPath();
         if (path.equals("/health/live") || path.equals("/health/ready")) {
             handle(gateway, limits, req, res);
+            return;
+        }
+        if (path.equals("/metrics")) {
+            metrics(started, req, res);
             return;
         }
         String correlationId = UUID.randomUUID().toString();
@@ -147,6 +160,44 @@ public final class HelidonServer {
         res.header(Gateway.CORRELATION_HEADER, correlationId);
         res.header(HeaderNames.CONTENT_TYPE.defaultCase(), ProblemDetails.CONTENT_TYPE);
         res.send(problem.withContext("", "", correlationId).toJson());
+    }
+
+    /**
+     * {@code GET /metrics}: 200 with the metrics in the text format; any other method is 405 with {@code Allow: GET}. The read takes
+     * what only its moment knows, the set served, readiness, the pools and the certificate, and takes no lock a request waits for.
+     */
+    private static void metrics(Started started, ServerRequest req, ServerResponse res) {
+        Gateway gateway = started.gateway();
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        for (Header header : req.headers()) {
+            headers.computeIfAbsent(header.name(), name -> new ArrayList<>()).addAll(header.allValues());
+        }
+        String correlationId = Gateway.correlationId(headers);
+        String method = req.prologue().method().text();
+        res.header("X-Content-Type-Options", "nosniff");
+        res.header("Cache-Control", "no-store");
+        res.header(Gateway.CORRELATION_HEADER, correlationId);
+        if (!method.equals("GET")) {
+            ProblemDetails problem = ProblemDetails.of(ProblemKind.METHOD_NOT_ALLOWED, "");
+            gateway.refused(method, problem.status(), correlationId, slug(problem.type()));
+            res.status(Status.create(problem.status()));
+            res.header("Allow", "GET");
+            res.header(HeaderNames.CONTENT_TYPE.defaultCase(), ProblemDetails.CONTENT_TYPE);
+            res.send(problem.withContext("", "", correlationId).toJson());
+            return;
+        }
+        List<Metrics.PoolGauge> pools = new ArrayList<>();
+        for (OpenBackend backend : started.backends()) {
+            if (backend instanceof Metrics.PoolGauge pool) {
+                pools.add(pool);
+            }
+        }
+        String text = gateway.metrics().render(new Metrics.Snapshot(gateway.served(), gateway.ready(), pools,
+                started.tls().map(watcher -> watcher.current().notAfter())));
+        gateway.answered(method, 200, correlationId);
+        res.status(Status.OK_200);
+        res.header(HeaderNames.CONTENT_TYPE.defaultCase(), METRICS_CONTENT_TYPE);
+        res.send(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static void handle(Gateway gateway, ServerLimits limits, ServerRequest req, ServerResponse res) {

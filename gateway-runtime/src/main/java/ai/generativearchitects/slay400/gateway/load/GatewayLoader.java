@@ -248,7 +248,8 @@ public final class GatewayLoader {
                 EnvironmentConfig environmentConfig = environmentDraft.config();
                 ProgramCaller caller = environmentConfig.backend() == Backend.MOCK ? draft.mock()
                         : backends.get(key(draft.name(), environmentConfig.name())).callerFor(draft.operations());
-                runtimes.put(environmentConfig.name(), new EnvironmentRuntime(environmentConfig.name(), caller, environmentDraft.injected()));
+                runtimes.put(environmentConfig.name(), new EnvironmentRuntime(environmentConfig.name(), environmentConfig.backend().name().toLowerCase(java.util.Locale.ROOT),
+                        caller, environmentDraft.injected()));
             }
             tenants.put(draft.name(), new TenantRuntime(draft.name(), draft.routes(), draft.compiled(), runtimes));
             bundles.addAll(draft.bundles());
