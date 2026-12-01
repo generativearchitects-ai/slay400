@@ -150,7 +150,7 @@ class ServerLimitsTest {
             Raw within = server.raw("GET /health/live HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Big: " + "a".repeat(15 * 1024) + "\r\n\r\n");
             assertThat(within.status()).isEqualTo(200);
             Raw over = server.raw("GET /health/live HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Big: " + "a".repeat(17 * 1024) + "\r\n\r\n");
-            assertThat(over.status()).isEqualTo(400);
+            assertThat(over.status()).isEqualTo(431);
         }
     }
 

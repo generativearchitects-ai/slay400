@@ -15,7 +15,7 @@ Every error is a real HTTP status with a problem-details body (RFC 9457), `Conte
 
 The fields of the body:
 
-- `type`: what kind of error, as an address under `https://slay400.dev/problems/`; `about:blank` for a request the listener refused by itself (413, 414).
+- `type`: what kind of error, as an address under `https://slay400.dev/problems/`.
 - `title`: the kind in words, the same for every error of that type.
 - `status`: the HTTP status.
 - `detail`: only when there is something to add: the program's message for a program error, the count of problems for an invalid request.
@@ -42,19 +42,6 @@ Content-Type: application/problem+json
 X-Correlation-Id: example-request-invalid
 
 {"type":"https://slay400.dev/problems/request-invalid","title":"The request is not valid","status":400,"detail":"The request has 1 problem; see errors.","instance":"urn:slay400:request:example-request-invalid","errors":[{"field":"quantity","code":"REQ007","message":"Body field must be a whole number"}],"tenant":"acme","environment":"test","correlationId":"example-request-invalid"}
-```
-
-## 400 Request line or headers too large
-
-The request line or the headers are over the listener's limit. The listener answers before the request reaches the pipeline, so the body has no tenant or environment and the correlation ID is one the gateway made. Send fewer or shorter headers.
-
-<!-- snippet: examples/reference/errors/request-too-large.http -->
-```http
-HTTP/1.1 400 Bad Request
-Content-Type: application/problem+json
-X-Correlation-Id: <generated>
-
-{"type":"https://slay400.dev/problems/request-invalid","title":"The request is not valid","status":400,"instance":"urn:slay400:request:<generated>","correlationId":"<generated>"}
 ```
 
 ## 404 Not found
@@ -99,20 +86,20 @@ X-Correlation-Id: example-method-not-allowed
 
 ## 413 Request body too large
 
-The body is over the listener's limit. The listener answers as soon as it reads `Content-Length`, without reading the body.
+The body is over the listener's limit. The listener answers as soon as it reads `Content-Length`, without reading the body. Its headers were read within their limits, so the caller's own `X-Correlation-Id` is used when it is valid.
 
-<!-- snippet: examples/reference/errors/payload-too-large.http -->
+<!-- snippet: examples/reference/errors/body-too-large.http -->
 ```http
 HTTP/1.1 413 Request Entity Too Large
 Content-Type: application/problem+json
-X-Correlation-Id: <generated>
+X-Correlation-Id: example-body-too-large
 
-{"type":"about:blank","title":"Request Entity Too Large","status":413,"instance":"urn:slay400:request:<generated>","correlationId":"<generated>"}
+{"type":"https://slay400.dev/problems/body-too-large","title":"The request body is too large","status":413,"instance":"urn:slay400:request:example-body-too-large","correlationId":"example-body-too-large"}
 ```
 
 ## 414 Address too long
 
-The request line is over the listener's limit of 8 KiB.
+The request line is over the listener's limit of 8 KiB. The listener answers before it reads the headers, so the correlation ID is one the gateway made.
 
 <!-- snippet: examples/reference/errors/uri-too-long.http -->
 ```http
@@ -120,7 +107,7 @@ HTTP/1.1 414 Request-URI Too Long
 Content-Type: application/problem+json
 X-Correlation-Id: <generated>
 
-{"type":"about:blank","title":"Request-URI Too Long","status":414,"instance":"urn:slay400:request:<generated>","correlationId":"<generated>"}
+{"type":"https://slay400.dev/problems/uri-too-long","title":"The request address is too long","status":414,"instance":"urn:slay400:request:<generated>","correlationId":"<generated>"}
 ```
 
 ## 422 The program reported an error
@@ -134,6 +121,19 @@ Content-Type: application/problem+json
 X-Correlation-Id: example-program-error
 
 {"type":"https://slay400.dev/problems/program-error","title":"The program reported an error","status":422,"detail":"Order refused","instance":"urn:slay400:request:example-program-error","code":"E999","tenant":"acme","environment":"test","correlationId":"example-program-error"}
+```
+
+## 431 Request headers too large
+
+The headers are over the listener's limit. The listener answers before the request reaches the pipeline, so the body has no tenant or environment, and the correlation ID is one the gateway made: the caller's own could not be read within the limit. Send fewer or shorter headers.
+
+<!-- snippet: examples/reference/errors/headers-too-large.http -->
+```http
+HTTP/1.1 431 Request Header Fields Too Large
+Content-Type: application/problem+json
+X-Correlation-Id: <generated>
+
+{"type":"https://slay400.dev/problems/headers-too-large","title":"The request header fields are too large","status":431,"instance":"urn:slay400:request:<generated>","correlationId":"<generated>"}
 ```
 
 ## 500 Internal server error

@@ -124,6 +124,10 @@ public final class HelidonServer {
                 .protocolsDiscoverServices(false)
                 .addProtocol(Http1Config.builder().maxPrologueLength(limits.maxRequestLineBytes()).maxHeadersSize(limits.maxHeadersBytes()).build())
                 .directHandlers(directHandlers(gateway))
+                // Helidon passes the message of what it refuses to the direct handler only with includeEntity; it is how the handler
+                // tells headers over the limit (Header size exceeded) from another bad request, to answer them 431 (kickoff 11, A3).
+                // The handler never puts that message in an answer: the body is the gateway's problem body.
+                .errorHandling(handling -> handling.includeEntity(true))
                 .shutdownGracePeriod(SHUTDOWN_GRACE);
     }
 
@@ -203,20 +207,59 @@ public final class HelidonServer {
         }
     }
 
+    /**
+     * What Helidon 4.5.7 reports, as the message of a {@code BAD_REQUEST}, for headers over the limit. It has no event type or
+     * status of its own for them; this message, thrown by its header parser, is the one sign (kickoff 11, A3). A test pins it, so
+     * that a Helidon that words it otherwise fails the build instead of answering 400 again.
+     */
+    static final String HEADERS_TOO_LARGE = "Header size exceeded";
+
+    /**
+     * The status of what Helidon answers by itself: its own, but 431 for headers over the limit, and 500 for anything that is not
+     * an error status.
+     */
+    static int status(DirectHandler.EventType type, int status, String message) {
+        if (type == DirectHandler.EventType.BAD_REQUEST && message != null && message.contains(HEADERS_TOO_LARGE)) {
+            return 431;
+        }
+        return status >= 400 && status < 600 ? status : 500;
+    }
+
+    /**
+     * The correlation id of a request that Helidon refused by itself. Only a body over the limit (413) comes after headers read
+     * within their limits, so only there is the caller's {@code X-Correlation-Id} taken, with the rule of the pipeline; a request
+     * line or headers over the limit (414, 431) get one the gateway makes.
+     */
+    static String correlationId(int status, DirectHandler.TransportRequest request) {
+        if (status != 413) {
+            return UUID.randomUUID().toString();
+        }
+        Map<String, List<String>> headers = new LinkedHashMap<>();
+        for (Header header : request.headers()) {
+            headers.computeIfAbsent(header.name(), name -> new ArrayList<>()).addAll(header.allValues());
+        }
+        return Gateway.correlationId(headers);
+    }
+
+    /** The status of an answer, with its reason phrase: Helidon 4.5.7 has none for 431, which is RFC 6585's. */
+    static Status httpStatus(int code) {
+        return code == 431 ? Status.create(431, "Request Header Fields Too Large") : Status.create(code);
+    }
+
     /** Problem bodies, and an access line without tenant, for what Helidon answers by itself. */
     private static DirectHandlers directHandlers(Gateway gateway) {
         DirectHandler handler = (request, type, status, responseHeaders, message) -> {
-            int code = status.code() >= 400 && status.code() < 600 ? status.code() : 500;
+            int code = status(type, status.code(), message);
             ProblemDetails problem = ProblemKind.forStatus(code).map(kind -> ProblemDetails.of(kind, ""))
                     .orElseGet(() -> ProblemDetails.of(code, status.reasonPhrase(), ""));
-            String correlationId = UUID.randomUUID().toString();
+            String correlationId = correlationId(code, request);
             responseHeaders.set(HeaderNames.CONTENT_TYPE, ProblemDetails.CONTENT_TYPE);
             responseHeaders.set(HeaderNames.create("X-Content-Type-Options"), "nosniff");
             responseHeaders.set(HeaderNames.CACHE_CONTROL, "no-store");
             responseHeaders.set(HeaderNames.create(Gateway.CORRELATION_HEADER), correlationId);
             gateway.refused(request.method(), problem.status(), correlationId, slug(problem.type()));
             return DirectHandler.TransportResponse.builder()
-                    .status(Status.create(problem.status()))
+                    .status(httpStatus(problem.status()))
                     .headers(responseHeaders)
                     .entity(problem.withContext("", "", correlationId).toJson())
                     .keepAlive(type.keepAlive())

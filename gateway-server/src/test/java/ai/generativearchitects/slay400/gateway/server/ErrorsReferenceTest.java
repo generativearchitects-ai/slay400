@@ -65,13 +65,13 @@ class ErrorsReferenceTest {
 
     static final List<Case> CASES = List.of(
             new Case("request-invalid", "400 The request is not valid"),
-            new Case("request-too-large", "400 Request line or headers too large"),
-            new Case("not-found", "404 Not found"),
+                        new Case("not-found", "404 Not found"),
             new Case("program-error-mapped", "404 or another status: the program reported an error"),
             new Case("method-not-allowed", "405 Method not allowed"),
-            new Case("payload-too-large", "413 Request body too large"),
+            new Case("body-too-large", "413 Request body too large"),
             new Case("uri-too-long", "414 Address too long"),
             new Case("program-error", "422 The program reported an error"),
+            new Case("headers-too-large", "431 Request headers too large"),
             new Case("internal-error", "500 Internal server error"),
             new Case("program-call-failed", "502 The program call failed"),
             new Case("service-unavailable", "503 Service unavailable"),
@@ -112,13 +112,13 @@ class ErrorsReferenceTest {
         Map<String, String> recorded = new LinkedHashMap<>();
         try (ServerFixture server = new ServerFixture(dir)) {
             recorded.put("request-invalid", http(server, ITEMS + id("request-invalid") + "Content-Length: 16\r\nConnection: close\r\n\r\n{\"quantity\":\"x\"}"));
-            recorded.put("request-too-large", http(server, "GET /acme/test/orders/1001/status HTTP/1.1\r\nHost: x\r\n" + id("request-too-large")
+            recorded.put("headers-too-large", http(server, "GET /acme/test/orders/1001/status HTTP/1.1\r\nHost: x\r\n" + id("headers-too-large")
                     + "X-Big: " + "a".repeat(70000) + "\r\nConnection: close\r\n\r\n"));
             recorded.put("not-found", http(server, get("/acme/nowhere/orders/1001/status", "not-found")));
             recorded.put("program-error-mapped", http(server, get("/acme/test/orders/9999/status", "program-error-mapped")));
             recorded.put("method-not-allowed", http(server, "DELETE /acme/test/orders/1001/status HTTP/1.1\r\nHost: x\r\n" + id("method-not-allowed")
                     + "Connection: close\r\n\r\n"));
-            recorded.put("payload-too-large", http(server, ITEMS + id("payload-too-large") + "Content-Length: " + (ServerLimits.DEFAULTS.maxPayloadBytes() + 1)
+            recorded.put("body-too-large", http(server, ITEMS + id("body-too-large") + "Content-Length: " + (ServerLimits.DEFAULTS.maxPayloadBytes() + 1)
                     + "\r\nConnection: close\r\n\r\n"));
             recorded.put("uri-too-long", http(server, "GET /acme/test/" + "a".repeat(8200) + " HTTP/1.1\r\nHost: x\r\n" + id("uri-too-long") + "Connection: close\r\n\r\n"));
             recorded.put("program-error", http(server, get("/acme/test/orders/4/status", "program-error")));

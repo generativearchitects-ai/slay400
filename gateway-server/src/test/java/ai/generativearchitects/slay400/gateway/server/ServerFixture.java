@@ -27,6 +27,8 @@ final class ServerFixture implements AutoCloseable {
     }
 
     final int port;
+    /** The port of the management listener. */
+    final int management;
     final List<String> log = new CopyOnWriteArrayList<>();
     private final WebServer server;
 
@@ -37,6 +39,7 @@ final class ServerFixture implements AutoCloseable {
     ServerFixture(Path dir, ServerLimits limits) {
         int[] ports = freePorts(2);
         this.port = ports[0];
+        this.management = ports[1];
         // A free port for the management listener too, so that no test needs its default port.
         String config = Fixtures.SHOP_CONFIG.replace("tenants:", "server:\n  port: " + port + "\nmanagement:\n  port: " + ports[1] + "\ntenants:");
         StartResult result = Fixtures.start(dir, config, Map.of(), log);
@@ -83,8 +86,17 @@ final class ServerFixture implements AutoCloseable {
     }
 
     Raw raw(byte[] request) {
+        return raw(port, request);
+    }
+
+    /** Sends the bytes as they are to this port, the API listener's or the management listener's. */
+    Raw raw(int to, String request) {
+        return raw(to, request.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    Raw raw(int to, byte[] request) {
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+            socket.connect(new InetSocketAddress("127.0.0.1", to), 5000);
             socket.setSoTimeout(10000);
             socket.getOutputStream().write(request);
             socket.getOutputStream().flush();

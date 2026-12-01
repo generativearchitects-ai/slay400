@@ -45,7 +45,7 @@
     <maven.compiler.release>21</maven.compiler.release>
 
     <!-- slay400-core, through its bill of materials (decision 98): the latest release on Maven Central, never a snapshot. -->
-    <slay400-core.version>0.1.0-alpha.1</slay400-core.version>
+    <slay400-core.version>0.1.0-alpha.3</slay400-core.version>
     <!-- The YAML library slay400-core uses; no second one (kickoff 02). -->
     <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
     <!-- Helidon 4 line, Helidon SE (decisions 93 and 97; the patch release is decision 1 of the pull request). -->

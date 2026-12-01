@@ -56,12 +56,15 @@ class RefusedRequestTest {
 
     @Test
     void headersOverTheLimitHaveOneAccessLineWithoutTenant() throws InterruptedException {
-        Raw raw = server.raw("GET /acme/test/orders/1001/status HTTP/1.1\r\nHost: x\r\nX-Big: " + "a".repeat(70000) + "\r\nConnection: close\r\n\r\n");
+        Raw raw = server.raw("GET /acme/test/orders/1001/status HTTP/1.1\r\nHost: x\r\nX-Correlation-Id: mine-1\r\nX-Big: " + "a".repeat(70000)
+                + "\r\nConnection: close\r\n\r\n");
         awaitLines(1);
-        // Helidon answers headers over its limit with 400, not 431.
-        assertThat(raw.status()).isEqualTo(400);
+        // 431 with the gateway's problem body (kickoff 11, A3); the caller's id was not read within the limit.
+        assertThat(raw.status()).isEqualTo(431);
+        assertThat(raw.body()).contains("\"type\":\"https://slay400.dev/problems/headers-too-large\"").doesNotContain("mine-1");
         assertThat(server.log).hasSize(1);
-        assertThat(server.log.get(0)).contains("\"status\":400").doesNotContain("\"tenant\"").contains("\"problems\":[\"request-invalid\"]");
+        assertThat(server.log.get(0)).contains("\"status\":431").doesNotContain("\"tenant\"").contains("\"problems\":[\"headers-too-large\"]")
+                .doesNotContain("mine-1");
     }
 
     @Test
