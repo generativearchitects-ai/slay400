@@ -178,11 +178,14 @@ public final class Metrics {
     private record BackendKey(String tenant, String environment, String backend) {
     }
 
-    /** A histogram with the {@link #BUCKETS}: one adder per bucket, not cumulative; the sum and the count. */
+    /**
+     * A histogram with the {@link #BUCKETS}: one adder per bucket, not cumulative, and the sum. It has no count of its own:
+     * {@code _count} is written as the {@code +Inf} bucket of the same pass, so that the two always agree in one read (review of
+     * PR #15).
+     */
     private static final class Histogram {
         final LongAdder[] buckets = new LongAdder[BUCKETS.length + 1];
         final DoubleAdder sum = new DoubleAdder();
-        final LongAdder count = new LongAdder();
 
         Histogram() {
             for (int i = 0; i < buckets.length; i++) {
@@ -197,7 +200,6 @@ public final class Metrics {
             }
             buckets[i].increment();
             sum.add(seconds);
-            count.increment();
         }
     }
 
@@ -356,7 +358,8 @@ public final class Metrics {
         out.append(name).append("_sum");
         labels(out, labels);
         out.append(' ').append(number(histogram.sum.sum())).append('\n');
-        sample(out, name + "_count", labels, histogram.count.sum());
+        // The +Inf bucket of this very pass: _count can never differ from it.
+        sample(out, name + "_count", labels, cumulative);
     }
 
     private static void sample(StringBuilder out, String name, List<String> labels, long value) {

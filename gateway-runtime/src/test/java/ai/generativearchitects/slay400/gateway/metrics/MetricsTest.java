@@ -206,6 +206,41 @@ class MetricsTest {
     }
 
     @Test
+    void aHistogramAgreesWithItselfInEveryReadTakenWhileItIsWritten() throws Exception {
+        // _count is the +Inf bucket of the same pass, so they are equal in every read (review of PR #15, change 2); PrometheusText
+        // refuses a read in which they differ.
+        Metrics metrics = new Metrics();
+        java.util.concurrent.atomic.AtomicBoolean writing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        List<Thread> writers = new ArrayList<>();
+        for (int t = 0; t < 4; t++) {
+            writers.add(Thread.ofPlatform().start(() -> {
+                long n = 0;
+                while (writing.get()) {
+                    metrics.request("", "", "", 404, (n++ % 100) * 1_000_000L);
+                    metrics.call("a", "e", "mock", Metrics.CallOutcome.OK, (n % 100) * 1_000_000L);
+                }
+            }));
+        }
+        int reads = 0;
+        try {
+            long until = System.nanoTime() + 1_500_000_000L;
+            while (System.nanoTime() < until || reads < 200) {
+                PrometheusText read = PrometheusText.parse(metrics.render(empty()));
+                assertThat(read.value("rpgapi_request_duration_seconds_count")).isEqualTo(read.value("rpgapi_request_duration_seconds_bucket", "le", "+Inf"));
+                assertThat(read.value("rpgapi_backend_call_duration_seconds_count"))
+                        .isEqualTo(read.value("rpgapi_backend_call_duration_seconds_bucket", "le", "+Inf"));
+                reads++;
+            }
+        } finally {
+            writing.set(false);
+            for (Thread writer : writers) {
+                writer.join();
+            }
+        }
+        assertThat(reads).isGreaterThanOrEqualTo(200);
+    }
+
+    @Test
     void reloadOutcomesAreCounted() {
         gateway.metrics().reload(Metrics.ReloadOutcome.SWITCHED);
         gateway.metrics().reload(Metrics.ReloadOutcome.REFUSED);
