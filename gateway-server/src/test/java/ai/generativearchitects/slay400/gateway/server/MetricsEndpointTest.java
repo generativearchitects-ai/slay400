@@ -51,6 +51,48 @@ class MetricsEndpointTest {
     }
 
     @Test
+    void healthChecksScrapesAndTheManagementListenerAreCountedNowhere() throws Exception {
+        // Decision 157: the three metrics of requests count only requests of the API.
+        try (ServerFixture server = new ServerFixture(dir)) {
+            server.raw(get("/acme/test/orders/1001/status"));
+            server.raw(get("/nobody/x"));
+            String before = requestLines(server.raw(server.management, get("/metrics")).body());
+            for (int i = 0; i < 5; i++) {
+                assertThat(server.raw(get("/health/live")).status()).isEqualTo(200);
+                assertThat(server.raw(get("/health/ready")).status()).isEqualTo(200);
+                assertThat(server.raw(server.management, get("/health/live")).status()).isEqualTo(200);
+                assertThat(server.raw(server.management, get("/health/ready")).status()).isEqualTo(200);
+                assertThat(server.raw(server.management, get("/metrics")).status()).isEqualTo(200);
+            }
+            assertThat(server.raw(server.management, get("/nowhere")).status()).isEqualTo(404);
+            assertThat(server.raw(server.management, "POST /metrics HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").status())
+                    .isEqualTo(405);
+            server.raw(server.management, "GET /metrics HTTP/1.1\r\nHost: x\r\nX-Big: " + "a".repeat(70000) + "\r\nConnection: close\r\n\r\n");
+            String after = requestLines(server.raw(server.management, get("/metrics")).body());
+            assertThat(after).isEqualTo(before);
+            // Only the two requests of the API: the call and the unknown tenant.
+            PrometheusText metrics = PrometheusText.parse(server.raw(server.management, get("/metrics")).body());
+            assertThat(metrics.named("rpgapi_requests_total")).hasSize(2);
+            assertThat(metrics.value("rpgapi_requests_total", "tenant", "", "status", "404")).isEqualTo(1.0);
+            assertThat(metrics.value("rpgapi_requests_total", "tenant", "", "status", "200")).isNull();
+            assertThat(metrics.value("rpgapi_request_duration_seconds_count", "tenant", "")).isEqualTo(1.0);
+            // Every one of them still has its access line: 20 health checks and 7 scrapes so far, all 200 and without tenant.
+            assertThat(server.log.stream().filter(line -> line.contains("\"status\":200") && !line.contains("\"tenant\""))).hasSizeGreaterThanOrEqualTo(27);
+        }
+    }
+
+    /** The samples of the three metrics of requests, other than the in-flight gauge, which a scrape in progress does not touch. */
+    private static String requestLines(String text) {
+        StringBuilder out = new StringBuilder();
+        for (String line : text.split("\n")) {
+            if (line.startsWith("rpgapi_requests_total") || line.startsWith("rpgapi_request_duration_seconds") || line.startsWith("rpgapi_requests_in_flight")) {
+                out.append(line).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    @Test
     void anyMethodButGetIs405WithAllowGet() throws Exception {
         try (ServerFixture server = new ServerFixture(dir)) {
             for (String method : new String[] {"POST", "PUT", "DELETE", "HEAD", "OPTIONS"}) {

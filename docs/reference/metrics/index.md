@@ -13,13 +13,17 @@ appliesTo: "0.1"
 
 The gateway writes its metrics at `/metrics` on the management listener, `127.0.0.1:9090` unless `management` says otherwise, in the Prometheus text format 0.0.4 (`Content-Type: text/plain; version=0.0.4`). Any method but `GET` is answered 405. The API listener never serves `/metrics`. The metrics are served also while the gateway is not ready, so that a scrape sees why.
 
-Every name starts with `rpgapi_`. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. An unknown tenant or environment, a route that does not match, a request the listener refuses (413, 414, 431) and a read of `/metrics` are counted under empty labels, with their status. No path, query, header, body, value of a parameter, user or host name is ever a label.
+Every name starts with `rpgapi_`. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. No path, query, header, body, value of a parameter, user or host name is ever a label.
+
+**What an empty label means.** `rpgapi_requests_total` and `rpgapi_request_duration_seconds` count the requests to the API, and only those. An empty `tenant`, `environment` or `operation` means one thing: a request to the API that matched nothing, such as an unknown tenant or environment or a route that does not match (with its tenant and environment when those matched), or that the API listener refused before the gateway read it (400, 413, 414, 431), with its status.
+
+**What is not counted.** The health checks `/health/live` and `/health/ready`, on either listener, the reads of `/metrics`, and everything else the management listener answers are not requests of the API: they are counted in none of `rpgapi_requests_total`, `rpgapi_request_duration_seconds` and `rpgapi_requests_in_flight`, so that a platform that probes every few seconds and a collector that scrapes do not fill them. Each still has its access line.
 
 ## The metrics
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
-| `rpgapi_requests_total` | counter | `tenant`, `environment`, `operation`, `status` | Requests answered, by tenant, environment and operation as matched, and HTTP status; empty labels for what was not matched or was refused by the listener. |
+| `rpgapi_requests_total` | counter | `tenant`, `environment`, `operation`, `status` | Requests to the API, by tenant, environment and operation as matched, and HTTP status; empty labels for a request that matched nothing or that the API listener refused. |
 | `rpgapi_request_duration_seconds` | histogram | `tenant`, `environment`, `operation` | Time from the arrival of a request at the pipeline to its answer, in seconds. |
 | `rpgapi_backend_calls_total` | counter | `tenant`, `environment`, `backend`, `outcome` | Calls of a program, by backend (mock, ibmi) and outcome (ok, program_error, timeout, connection, other). |
 | `rpgapi_backend_call_duration_seconds` | histogram | `tenant`, `environment`, `backend` | Time a call of a program took, in seconds. |

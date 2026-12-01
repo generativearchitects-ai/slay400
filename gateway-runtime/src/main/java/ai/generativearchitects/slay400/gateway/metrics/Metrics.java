@@ -121,7 +121,7 @@ public final class Metrics {
     /** Every metric the gateway writes, in the order it writes them. */
     public static final List<Metric> CATALOGUE = List.of(
             new Metric(PREFIX + "requests_total", Type.COUNTER, List.of("tenant", "environment", "operation", "status"),
-                    "Requests answered, by tenant, environment and operation as matched, and HTTP status; empty labels for what was not matched or was refused by the listener."),
+                    "Requests to the API, by tenant, environment and operation as matched, and HTTP status; empty labels for a request that matched nothing or that the API listener refused."),
             new Metric(PREFIX + "request_duration_seconds", Type.HISTOGRAM, List.of("tenant", "environment", "operation"),
                     "Time from the arrival of a request at the pipeline to its answer, in seconds."),
             new Metric(PREFIX + "backend_calls_total", Type.COUNTER, List.of("tenant", "environment", "backend", "outcome"),
@@ -226,8 +226,8 @@ public final class Metrics {
     }
 
     /**
-     * A request answered outside the pipeline, by the listener (a refusal) or by the management listener ({@code /metrics}):
-     * counted under empty labels, with its status, and no duration.
+     * A request to the API that the API listener refused before the pipeline saw it: counted under empty labels, with its status,
+     * and no duration. What the management listener answers is not counted (decision 157).
      */
     public void outside(int status) {
         requests.computeIfAbsent(new RequestKey("", "", "", status), key -> new LongAdder()).increment();

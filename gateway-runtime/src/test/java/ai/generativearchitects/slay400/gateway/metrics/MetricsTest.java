@@ -300,12 +300,38 @@ class MetricsTest {
     }
 
     @Test
-    void aRequestAnsweredOutsideThePipelineHasAnAccessLineAndIsCountedUnderEmptyLabels() {
+    void aRequestAnsweredOutsideThePipelineHasAnAccessLineAndIsCountedNowhere() {
+        // A read of /metrics is no request of the API (decision 157).
         List<String> lines = new ArrayList<>();
         Gateway outside = new Gateway(new ServedSet(Map.of(), List.of()), ai.generativearchitects.slay400.http.ReadLimits.defaults(), lines::add);
         outside.answered("GET", 200, "scrape-7");
         assertThat(lines).singleElement().asString().contains("\"status\":200").contains("\"correlationId\":\"scrape-7\"").doesNotContain("\"problems\"");
-        assertThat(PrometheusText.parse(outside.metrics().render(empty())).value(REQUESTS, "tenant", "", "status", "200")).isEqualTo(1.0);
+        assertThat(PrometheusText.parse(outside.metrics().render(empty())).named(REQUESTS)).isEmpty();
+        // Nor is what the management listener refuses; what the API listener refuses is.
+        outside.refused("POST", 405, "m-1", "method-not-allowed", false);
+        outside.refused("GET", 431, "a-1", "headers-too-large", true);
+        assertThat(lines).hasSize(3);
+        assertThat(PrometheusText.parse(outside.metrics().render(empty())).named(REQUESTS)).singleElement()
+                .satisfies(sample -> assertThat(sample.labels().get("status")).isEqualTo("431"));
+    }
+
+    @Test
+    void theHealthChecksAreCountedInNoneOfTheThreeMetricsOfRequests() {
+        gateway.handle(get("/acme/test/orders/1001/status"));
+        String before = gateway.metrics().render(new Metrics.Snapshot(gateway.served(), true, List.of(), Optional.empty()));
+        for (int i = 0; i < 25; i++) {
+            gateway.handle(get("/health/live"));
+            gateway.handle(get("/health/ready"));
+        }
+        gateway.ready(false);
+        gateway.handle(get("/health/ready"));
+        gateway.ready(true);
+        String after = gateway.metrics().render(new Metrics.Snapshot(gateway.served(), true, List.of(), Optional.empty()));
+        assertThat(after).isEqualTo(before);
+        PrometheusText read = PrometheusText.parse(after);
+        assertThat(read.named(REQUESTS)).singleElement().satisfies(sample -> assertThat(sample.labels().get("operation")).isEqualTo("ordstatus"));
+        assertThat(read.value("rpgapi_request_duration_seconds_count", "operation", "")).isNull();
+        assertThat(read.value("rpgapi_requests_in_flight")).isEqualTo(0.0);
     }
 
     @Test

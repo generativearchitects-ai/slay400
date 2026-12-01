@@ -145,7 +145,11 @@ public final class Gateway {
         String correlationId = correlationId(request.headers());
         Trace trace = new Trace();
         RuntimeResponse response;
-        metrics.enter();
+        // The health checks are not requests of the API (decision 157): they keep their access line and are counted nowhere.
+        boolean counted = !isHealth(request.rawPath());
+        if (counted) {
+            metrics.enter();
+        }
         try {
             response = process(current, request, correlationId, trace);
         } catch (ClientGoneException e) {
@@ -161,9 +165,11 @@ public final class Gateway {
             response = problem(ProblemDetails.of(ProblemKind.INTERNAL_ERROR, ""), trace, correlationId, Map.of());
         }
         long nanos = System.nanoTime() - started;
-        metrics.leave();
-        // Labels only from what was matched in the configuration and the bundles; empty otherwise, never from the request.
-        metrics.request(label(trace.tenant), label(trace.environment), label(trace.operationId), response.status(), nanos);
+        if (counted) {
+            metrics.leave();
+            // Labels only from what was matched in the configuration and the bundles; empty otherwise, never from the request.
+            metrics.request(label(trace.tenant), label(trace.environment), label(trace.operationId), response.status(), nanos);
+        }
         long millis = nanos / 1_000_000;
         access(new AccessRecord(time, Optional.ofNullable(trace.tenant), Optional.ofNullable(trace.environment),
                 Optional.ofNullable(trace.operationId), method(request.method()), Optional.ofNullable(trace.route), Optional.ofNullable(trace.bundle),
@@ -183,7 +189,17 @@ public final class Gateway {
      * @param problem       the slug of the problem type of the answer, or {@code about:blank}
      */
     public void refused(String method, int status, String correlationId, String problem) {
-        metrics.outside(status);
+        refused(method, status, correlationId, problem, true);
+    }
+
+    /**
+     * As {@link #refused(String, int, String, String)}; {@code counted} is false for what the management listener answers, which
+     * is no request of the API and is counted nowhere (decision 157).
+     */
+    public void refused(String method, int status, String correlationId, String problem, boolean counted) {
+        if (counted) {
+            metrics.outside(status);
+        }
         try {
             access(new AccessRecord(Instant.now(), Optional.empty(), Optional.empty(), Optional.empty(), method(method == null ? "" : method),
                     Optional.empty(), status, 0, correlationId, List.of(problem)));
@@ -194,10 +210,9 @@ public final class Gateway {
 
     /**
      * Writes the access line of a request answered outside the pipeline without a problem, such as a read of {@code /metrics}
-     * on the management listener, and counts it under empty labels. Never throws.
+     * on the management listener. It is no request of the API and is counted nowhere (decision 157). Never throws.
      */
     public void answered(String method, int status, String correlationId) {
-        metrics.outside(status);
         try {
             access(new AccessRecord(Instant.now(), Optional.empty(), Optional.empty(), Optional.empty(), method(method == null ? "" : method),
                     Optional.empty(), status, 0, correlationId, List.of()));
@@ -212,6 +227,11 @@ public final class Gateway {
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.ERROR, "The access log failed", e);
         }
+    }
+
+    /** Whether a path is one of the health checks, which are answered on both listeners and counted nowhere. */
+    static boolean isHealth(String path) {
+        return path.equals("/health/live") || path.equals("/health/ready");
     }
 
     private static String label(String value) {
