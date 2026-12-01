@@ -1,15 +1,15 @@
 ---
-title: TLS and the management listener
-description: Serve the APIs over HTTPS, and check the gateway's health on the management listener.
+title: TLS and metrics
+description: Serve the APIs over HTTPS, and check the gateway's health and read its metrics on the management listener.
 section: guides
 slug: tls-and-metrics
 order: 30
 appliesTo: "0.1"
 ---
 
-# TLS and the management listener
+# TLS and metrics
 
-This page shows how to make the API listener speak HTTPS with your certificate, and how to check the gateway's health on its second listener, the management listener. It uses the mock, so you need no IBM i, and OpenSSL 3 to make a test certificate; macOS ships LibreSSL, whose key files the gateway cannot read, so install OpenSSL 3 there.
+This page shows how to make the API listener speak HTTPS with your certificate, and how to check the gateway's health and read its metrics on its second listener, the management listener. It uses the mock, so you need no IBM i, and OpenSSL 3 to make a test certificate; macOS ships LibreSSL, whose key files the gateway cannot read, so install OpenSSL 3 there.
 
 ## Install the tools and build the bundle
 
@@ -128,7 +128,7 @@ To renew the certificate, write the new files in place: the gateway looks at the
 
 ## The management listener
 
-The management listener speaks plain HTTP, on `127.0.0.1:9090` unless `management` says otherwise, and serves the health checks. Keep it on an address that only your monitoring reaches.
+The management listener speaks plain HTTP, on `127.0.0.1:9090` unless `management` says otherwise, and serves the health checks and the metrics. Keep it on an address that only your monitoring reaches.
 
 <!-- snippet: examples/tls-and-metrics/steps.sh#health -->
 ```sh
@@ -158,7 +158,29 @@ It prints:
 404
 ```
 
-`/health/live` answers 200 while the gateway runs. `/health/ready` answers 200 only while the API listener accepts connections; before that, and from the moment a stop begins, it answers 503, so a probe on the management port never sends traffic too early or too late. Metrics on the management listener are planned for a later version.
+`/health/live` answers 200 while the gateway runs. `/health/ready` answers 200 only while the API listener accepts connections; before that, and from the moment a stop begins, it answers 503, so a probe on the management port never sends traffic too early or too late.
+
+## Metrics
+
+The management listener writes the gateway's metrics at `/metrics`, in the Prometheus text format, for a Prometheus or any scraper that reads it. This reads them once and shows the lines that are the same at every run: the call of the operation above, the bundle served, and readiness.
+
+<!-- snippet: examples/tls-and-metrics/steps.sh#metrics -->
+```sh
+curl -s http://127.0.0.1:9090/metrics | grep -E '^rpgapi_(requests_total\{tenant="acme"|bundle_info|ready )'
+```
+
+It prints:
+
+<!-- snippet: examples/tls-and-metrics/expected/metrics.out -->
+```text
+rpgapi_requests_total{tenant="acme",environment="test",operation="ordstatus",status="200"} 1
+rpgapi_bundle_info{tenant="acme",name="shop",version="1.0.0"} 1
+rpgapi_ready 1
+```
+
+The other lines count every request and every call by status and outcome, with the time they took, and here also give when the certificate expires (`rpgapi_tls_certificate_expiry_seconds`), which you can alert on before the gateway's own warning GWY025. The [metrics reference](/docs/reference/metrics/) lists every metric.
+
+Stop the gateway:
 
 <!-- snippet: examples/tls-and-metrics/steps.sh#stop -->
 ```sh
