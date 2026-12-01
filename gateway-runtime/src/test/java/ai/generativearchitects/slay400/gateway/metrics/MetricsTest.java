@@ -233,6 +233,95 @@ class MetricsTest {
     }
 
     @Test
+    void seriesAreWrittenSortedByTheirLabels() {
+        // Request series need operations that are served: those of the shop, for the tenant acme.
+        Metrics metrics = gateway.metrics();
+        metrics.request("acme", "test", "ordstatus", 500, 1);
+        metrics.request("acme", "test", "ordstatus", 200, 1);
+        metrics.request("acme", "test", "itemqty", 200, 1);
+        metrics.request("acme", "prod", "ordstatus", 200, 1);
+        metrics.request("", "", "", 404, 1);
+        metrics.call("b", "e", "mock", Metrics.CallOutcome.OK, 1);
+        metrics.call("a", "f", "mock", Metrics.CallOutcome.OK, 1);
+        metrics.call("a", "e", "mock", Metrics.CallOutcome.TIMEOUT, 1);
+        metrics.call("a", "e", "ibmi", Metrics.CallOutcome.OK, 1);
+        metrics.call("a", "e", "mock", Metrics.CallOutcome.OK, 1);
+        PrometheusText read = scrape(new Metrics.Snapshot(gateway.served(), true, List.of(pool("b", "e"), pool("a", "f"), pool("a", "e")), Optional.empty()));
+        assertThat(read.named(REQUESTS)).extracting(s -> s.labels().get("tenant") + "/" + s.labels().get("environment") + "/" + s.labels().get("operation")
+                + "/" + s.labels().get("status")).containsExactly("///404", "acme/prod/ordstatus/200", "acme/test/itemqty/200", "acme/test/ordstatus/200",
+                "acme/test/ordstatus/500");
+        assertThat(read.named("rpgapi_request_duration_seconds_count")).extracting(s -> s.labels().get("tenant") + "/" + s.labels().get("environment") + "/"
+                + s.labels().get("operation")).containsExactly("//", "acme/prod/ordstatus", "acme/test/itemqty", "acme/test/ordstatus");
+        assertThat(read.named("rpgapi_backend_calls_total")).extracting(s -> s.labels().get("tenant") + "/" + s.labels().get("environment") + "/"
+                + s.labels().get("backend") + "/" + s.labels().get("outcome")).containsExactly("a/e/ibmi/ok", "a/e/mock/ok", "a/e/mock/timeout", "a/f/mock/ok",
+                "b/e/mock/ok");
+        assertThat(read.named("rpgapi_backend_call_duration_seconds_count")).extracting(s -> s.labels().get("tenant") + "/" + s.labels().get("environment")
+                + "/" + s.labels().get("backend")).containsExactly("a/e/ibmi", "a/e/mock", "a/f/mock", "b/e/mock");
+        assertThat(read.named("rpgapi_pool_connections")).extracting(s -> s.labels().get("tenant") + "/" + s.labels().get("environment")).containsExactly(
+                "a/e", "a/e", "a/e", "a/f", "a/f", "a/f", "b/e", "b/e", "b/e");
+    }
+
+    private static Metrics.PoolGauge pool(String tenant, String environment) {
+        return new Metrics.PoolGauge() {
+            @Override
+            public String tenant() {
+                return tenant;
+            }
+
+            @Override
+            public String environment() {
+                return environment;
+            }
+
+            @Override
+            public int inUse() {
+                return 0;
+            }
+
+            @Override
+            public int idle() {
+                return 0;
+            }
+
+            @Override
+            public int max() {
+                return 1;
+            }
+        };
+    }
+
+    @Test
+    void aRequestInThePipelineIsInFlight() {
+        Metrics metrics = new Metrics();
+        metrics.enter();
+        metrics.enter();
+        metrics.leave();
+        assertThat(PrometheusText.parse(metrics.render(empty())).value("rpgapi_requests_in_flight")).isEqualTo(1.0);
+    }
+
+    @Test
+    void aRequestAnsweredOutsideThePipelineHasAnAccessLineAndIsCountedUnderEmptyLabels() {
+        List<String> lines = new ArrayList<>();
+        Gateway outside = new Gateway(new ServedSet(Map.of(), List.of()), ai.generativearchitects.slay400.http.ReadLimits.defaults(), lines::add);
+        outside.answered("GET", 200, "scrape-7");
+        assertThat(lines).singleElement().asString().contains("\"status\":200").contains("\"correlationId\":\"scrape-7\"").doesNotContain("\"problems\"");
+        assertThat(PrometheusText.parse(outside.metrics().render(empty())).value(REQUESTS, "tenant", "", "status", "200")).isEqualTo(1.0);
+    }
+
+    @Test
+    void theDurationOfACallIsInSeconds() {
+        Metrics metrics = new Metrics();
+        metrics.call("a", "e", "mock", Metrics.CallOutcome.OK, 250_000_000L);
+        metrics.call("a", "e", "mock", Metrics.CallOutcome.OK, 5_000_000L);
+        PrometheusText read = PrometheusText.parse(metrics.render(empty()));
+        assertThat(read.value("rpgapi_backend_call_duration_seconds_sum")).isCloseTo(0.255, org.assertj.core.data.Offset.offset(1e-12));
+        // A value on a bound falls in that bucket: le is "less than or equal".
+        assertThat(read.value("rpgapi_backend_call_duration_seconds_bucket", "le", "0.005")).isEqualTo(1.0);
+        assertThat(read.value("rpgapi_backend_call_duration_seconds_bucket", "le", "0.25")).isEqualTo(2.0);
+        assertThat(read.value("rpgapi_backend_call_duration_seconds_bucket", "le", "0.1")).isEqualTo(1.0);
+    }
+
+    @Test
     void labelValuesAreEscapedAsTheFormatAsks() {
         assertThat(Metrics.escape("a\\b\"c\nd")).isEqualTo("a\\\\b\\\"c\\nd");
         Metrics metrics = new Metrics();
