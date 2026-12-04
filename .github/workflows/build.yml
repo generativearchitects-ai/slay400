@@ -84,9 +84,10 @@ jobs:
         run: |
           snapshot="$(python3 -I -c "import xml.etree.ElementTree as E; print(E.parse('pom.xml').getroot().find('{http://maven.apache.org/POM/4.0.0}version').text)")"
           echo "VERSION=${snapshot%-SNAPSHOT}-ci.1" >> "$GITHUB_ENV"
-      # As in release.yml, but the commit of a pull request is not in main: HEAD stands for main.
+      # As in release.yml, but the commit of a pull request is not in main: HEAD stands for main. And here only, Docker Hub
+      # that cannot be asked is a warning: a rate limit on a shared address must not fail an unrelated pull request.
       - name: Check that the invented tag could be released
-        run: python3 scripts/check_release_tag.py --main HEAD "v$VERSION"
+        run: python3 scripts/check_release_tag.py --main HEAD --warn-if-docker-hub-unreachable "v$VERSION"
       - name: Docker for two architectures
         run: ci/docker-multiarch.sh --emulate-arm64
       - name: Everything a release does before it publishes
@@ -100,6 +101,24 @@ jobs:
           docker image rm "generativearchitects/slay400:$VERSION"
           ci/release-load.sh "$VERSION" "$RUNNER_TEMP/release"
           ci/inspect-image.sh "generativearchitects/slay400:$VERSION" "$VERSION" "$GITHUB_SHA"
+      # The reading that the publishing job does after its push, tried on a public image pinned by its digest, the base image
+      # of the Dockerfile: the digest computed from what the registry answers must be the pinned one. It only reads. A
+      # registry that cannot be asked is a warning; another digest is a failure.
+      - name: Read an image back from the registry
+        run: |
+          base="$(sed -n 's/^FROM \([^ ]*@sha256:[0-9a-f]*\)$/\1/p' Dockerfile)"
+          [ -n "$base" ]
+          status=0
+          found="$(python3 scripts/publish_image.py --show "$base")" || status=$?
+          echo "$base"
+          echo "$found"
+          if [ "$status" -eq 2 ]; then
+            echo "::warning::The registry could not be asked for the base image."
+          else
+            [ "$status" -eq 0 ]
+            read_digest="$(printf '%s\n' "$found" | tail -n 1)"
+            [ "${read_digest%% *}" = "${base#*@}" ]
+          fi
       - name: What would be pushed
         run: |
           python3 scripts/publish_image.py --dry-run --image generativearchitects/slay400 --version "$VERSION"

@@ -68,6 +68,25 @@ IMAGE="$IMAGE:$VERSION" ci/container-test.sh
 echo "== The image, saved for the job that publishes it"
 docker save "$IMAGE:$VERSION" -o "$OUT/image.tar"
 docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION" > "$OUT/image.id"
+# The publishing job expects the registry to report image.id for the tags it pushes. That holds only if the ID is the
+# digest of the image's index, the document that a push of both platforms sends.
+python3 -I - "$OUT/image.tar" "$(cat "$OUT/image.id")" <<'PYTHON' || fail "image.id is not the digest of the image's index"
+import hashlib, json, sys, tarfile
+image_id = sys.argv[2]
+with tarfile.open(sys.argv[1]) as archive:
+    def read(name):
+        return archive.extractfile(name).read()
+    top = json.loads(read("index.json"))["manifests"]
+    held = ", ".join(f'{d["digest"]} ({d["mediaType"]})' for d in top)
+    print(f"image.id {image_id}; the saved image holds {held}")
+    if [d["digest"] for d in top] != [image_id]:
+        sys.exit(1)
+    raw = read("blobs/" + image_id.replace(":", "/"))
+    platforms = sorted(f'{d["platform"]["os"]}/{d["platform"]["architecture"]}' for d in json.loads(raw)["manifests"])
+    if "sha256:" + hashlib.sha256(raw).hexdigest() != image_id or platforms != ["linux/amd64", "linux/arm64"]:
+        sys.exit(1)
+    print("image.id is the SHA-256 of the index of " + " and ".join(platforms))
+PYTHON
 
 echo "== What a release of $VERSION publishes"
 (cd "$OUT" && ls -l)

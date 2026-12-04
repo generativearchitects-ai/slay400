@@ -2,6 +2,8 @@
 # Apache License 2.0, see scripts/docs/LICENSE. Adapted from scripts/test_check_release_tag.py of slay400-core at 8ae4a29 (decision 151); changed: the modules of the gateway, no pcml-bom; Docker Hub in place of Maven Central.
 """Tests of check_release_tag.py, on a small real git repository made for each test, and on this repository.
 Needs Python 3 and git on PATH; run with: python3 -m unittest discover -s scripts"""
+import contextlib
+import io
 import subprocess
 import tempfile
 import threading
@@ -198,6 +200,37 @@ class DockerHubCheckTest(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn("could not be asked", problems[0])
         self.assertEqual(1, checker.main(["--repo", str(self.repo), "--main", "main", "v0.1.0"]))
+
+    def run_with_the_option(self, tag="v0.1.0"):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = checker.main(["--repo", str(self.repo), "--main", "main", "--warn-if-docker-hub-unreachable", tag])
+        return code, out.getvalue()
+
+    def test_with_the_option_docker_hub_that_cannot_be_asked_is_a_warning(self):
+        checker.docker_hub_has_tag = lambda *a, **k: None
+        code, out = self.run_with_the_option()
+        self.assertEqual(0, code)
+        self.assertIn("::warning::Docker Hub could not be asked whether generativearchitects/slay400:0.1.0", out)
+        self.assertIn("OK: the tag v0.1.0 can be released", out)
+
+    def test_with_the_option_an_image_that_is_there_is_still_refused(self):
+        checker.docker_hub_has_tag = lambda *a, **k: True
+        code, out = self.run_with_the_option()
+        self.assertEqual(1, code)
+        self.assertIn("is already on Docker Hub", out)
+
+    def test_with_the_option_every_other_rule_still_refuses(self):
+        checker.docker_hub_has_tag = lambda *a, **k: None
+        code, out = self.run_with_the_option("v0.2.0")
+        self.assertEqual(1, code)
+        self.assertIn("is not on the line of the snapshot", out)
+
+    def test_only_the_build_workflow_passes_the_option(self):
+        workflows = REPO / ".github" / "workflows"
+        passing = sorted(p.name for p in workflows.glob("*.yml")
+                         if "--warn-if-docker-hub-unreachable" in p.read_text(encoding="utf-8"))
+        self.assertEqual(["build.yml"], passing)
 
     def test_a_tag_that_is_not_a_release_asks_nothing(self):
         asked = []

@@ -17,7 +17,8 @@ name: release
 #    "docker login" on standard input. When one is missing, the job stops before it attaches or pushes anything.
 #  * What is published is what was checked: the publishing job takes the archives and the image from the build job, checks
 #    the SHA-256 of the archives and the ID of the image, and builds nothing.
-#  * The image is pushed only after the archives are attached.
+#  * The image is pushed only after the archives are attached. Every pushed tag is then read back from Docker Hub: its digest
+#    must be that of the checked image and its platforms exactly linux/amd64 and linux/arm64.
 #  * No build cache: nothing that is published is made from a cache that other jobs write.
 
 on:
@@ -43,6 +44,7 @@ jobs:
         with:
           # The whole history, so the tagged commit's ancestry can be checked against origin/main below.
           fetch-depth: 0
+          persist-credentials: false
       - name: Check that the tag can be released
         run: |
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
@@ -55,6 +57,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
@@ -126,8 +130,11 @@ jobs:
             echo "::error::Attaching the archives failed: the GitHub Release of $GITHUB_REF_NAME may hold only some of them. The image was not pushed. Use 'Re-run failed jobs'."
             exit 1
           fi
-      - name: Push the image to Docker Hub
+      # Then every pushed tag is read back: its digest must be image.id, its platforms exactly linux/amd64 and linux/arm64.
+      - name: Push the image to Docker Hub and read it back
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: python3 scripts/publish_image.py --image "$IMAGE" --version "${GITHUB_REF_NAME#v}"
+        run: |
+          python3 scripts/publish_image.py --image "$IMAGE" --version "${GITHUB_REF_NAME#v}" \
+            --digest "$(cat "$RUNNER_TEMP/release/image.id")"

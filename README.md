@@ -182,7 +182,9 @@ does not exist, without any protection.
    will be published. Nothing is published yet.
 4. **Approve** the job `publish` when GitHub asks for the environment `release` (up to 30 days). It checks that the secrets
    are there, attaches the four files to the GitHub Release of the tag (the one you made, or a new **draft**, marked as a
-   pre-release for a version with a pre-release part), then pushes the image. The image is public from this moment.
+   pre-release for a version with a pre-release part), then pushes the image. The image is public from this moment. The job
+   then reads every pushed tag back from Docker Hub and fails unless its digest is that of the image `build` checked and its
+   platforms are exactly `linux/amd64` and `linux/arm64`.
 5. **Publish the GitHub Release** if it is a draft: review the four files, then publish it. The workflow never changes
    whether an existing release is a draft, a pre-release or the latest.
 6. **Check**: `docker run --rm generativearchitects/slay400:<version> --version` prints `slay400-gateway <version>`, and so
@@ -202,6 +204,8 @@ After a release nothing is edited. When a line is finished, move `main` to the n
 | `publish`: a secret is missing | nothing | Create it in the environment `release`, then "Re-run failed jobs". |
 | `publish`: attaching the archives | perhaps some of the four files; no image | "Re-run failed jobs": the same release is found and files of the same name are replaced. |
 | `publish`: the login or the push | the four files; the image tags that the log names | Fix the cause (an expired token, Docker Hub), then "Re-run failed jobs". |
+| `publish`: the image read back is not the one checked, or cannot be read | the four files; the image tags that the log names, as they are on Docker Hub | The job cannot take them back. If it only could not read them, "Re-run failed jobs": it pushes the same image and reads again. If the digest or the platforms are wrong, [withdraw the image tags](#withdraw-an-image-tag). |
+| "Re-run failed jobs" on an older release without a pre-release part, when a newer one exists | `latest` has moved back to the older release | Point `latest` at the newer release again, after `docker login`, with the command of [Withdraw an image tag](#withdraw-an-image-tag): `docker buildx imagetools create -t generativearchitects/slay400:latest generativearchitects/slay400:<newest version without a pre-release part>`. |
 
 Use "Re-run failed jobs", not "Re-run all jobs", once a tag of the image is on Docker Hub: running `check` again refuses the
 version. "Re-run failed jobs" publishes what `build` already checked; GitHub keeps it for 35 days.

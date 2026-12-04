@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Apache License 2.0, see scripts/docs/LICENSE. Adapted from scripts/check_release_tag.py of slay400-core at 8ae4a29 (decision 151); changed: no pcml-bom module; the Docker Hub image in place of Maven Central, and a tag is refused when Docker Hub cannot be asked.
+# Apache License 2.0, see scripts/docs/LICENSE. Adapted from scripts/check_release_tag.py of slay400-core at 8ae4a29 (decision 151); changed: no pcml-bom module; the Docker Hub image in place of Maven Central, and a tag is refused when Docker Hub cannot be asked, unless an option says to warn.
 """Checks whether a tag can be released (gateway kickoff 12, decision 155): main always carries a snapshot version, and a
 release takes its own version only from the tag -- this is the one gate before anything is built or published.
 
-Usage: check_release_tag.py [--repo DIR] [--commit REF] [--main REF] TAG   (TAG, for example v0.1.0 or v0.1.0-alpha.2)
+Usage: check_release_tag.py [--repo DIR] [--commit REF] [--main REF] [--warn-if-docker-hub-unreachable] TAG   (TAG, for example v0.1.0 or v0.1.0-alpha.2)
 
 A tag can be released when:
   * it is "v" followed by a release version of the form MAJOR.MINOR.PATCH, with an optional pre-release part
@@ -18,14 +18,16 @@ A tag can be released when:
   * the image of this version, generativearchitects/slay400:<version>, is not on Docker Hub. Docker Hub's public API is
     asked without credentials. A push would silently replace a tag that is there, so when Docker Hub cannot be asked the
     tag is refused too: run the check again later. A GitHub Release of the tag never refuses it: one made in GitHub's
-    page exists before the workflow runs.
+    page exists before the workflow runs. Only the dry run of the build workflow passes
+    --warn-if-docker-hub-unreachable, which turns "cannot be asked" into a warning, so that a pull request does not fail
+    for it; a release never passes it. An image that is there is refused with the option too.
 
 The same shape of version (MAJOR.MINOR.PATCH, optionally with a pre-release part) is what install.sh / install.ps1
 accept as an explicit version argument, after their own, wider check of its characters: see the case statement in
 install.sh and the -notmatch check in install.ps1's Install-Slay400Gateway.
 
 Needs Python 3, git on PATH and a reachable network. Nothing is written or changed.
-Exit code 0: the tag can be released; 1: problems, one per line.
+Exit code 0: the tag can be released, with the option perhaps after a warning; 1: problems, one per line.
 """
 import argparse
 import json
@@ -77,8 +79,10 @@ def docker_hub_has_tag(image: str, version: str, timeout: float = 10) -> bool | 
         return None
 
 
-def check(tag: str, repo: Path, commit: str = "HEAD", main: str = "origin/main") -> list[str]:
-    """The problems that refuse the tag; none if it can be released. Nothing is written or changed."""
+def check(tag: str, repo: Path, commit: str = "HEAD", main: str = "origin/main",
+          warnings: list[str] | None = None) -> list[str]:
+    """The problems that refuse the tag; none if it can be released. With a list of warnings, "Docker Hub could not be
+    asked" is added to it instead of refusing the tag. Nothing is written or changed."""
     problems: list[str] = []
 
     match = TAG.fullmatch(tag)
@@ -128,7 +132,11 @@ def check(tag: str, repo: Path, commit: str = "HEAD", main: str = "origin/main")
         if has is True:
             problems.append(f"the image {IMAGE}:{version} is already on Docker Hub")
         elif has is None:
-            problems.append(f"Docker Hub could not be asked whether {IMAGE}:{version} is already there: run the check again")
+            unknown = f"Docker Hub could not be asked whether {IMAGE}:{version} is already there"
+            if warnings is None:
+                problems.append(unknown + ": run the check again")
+            else:
+                warnings.append(unknown)
 
     return problems
 
@@ -139,8 +147,13 @@ def main(argv):
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent, help="the repository root")
     parser.add_argument("--commit", default="HEAD", help="the commit the tag is for (default: HEAD)")
     parser.add_argument("--main", default="origin/main", help="the ref that the commit must be an ancestor of (default: origin/main)")
+    parser.add_argument("--warn-if-docker-hub-unreachable", action="store_true",
+                        help="for the dry run of a pull request only: warn, do not refuse, when Docker Hub cannot be asked")
     args = parser.parse_args(argv)
-    problems = check(args.tag, args.repo, args.commit, args.main)
+    warnings = [] if args.warn_if_docker_hub_unreachable else None
+    problems = check(args.tag, args.repo, args.commit, args.main, warnings)
+    for warning in warnings or []:
+        print("::warning::" + warning)
     for problem in problems:
         print("FAIL: " + problem)
     if problems:
