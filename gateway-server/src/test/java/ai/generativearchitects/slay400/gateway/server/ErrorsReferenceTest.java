@@ -18,6 +18,7 @@ import ai.generativearchitects.slay400.http.ProblemKind;
 import ai.generativearchitects.slay400.http.ReadLimits;
 import ai.generativearchitects.slay400.http.RouteTable;
 import ai.generativearchitects.slay400.pcml.api.ApiOperation;
+import ai.generativearchitects.slay400.pcml.api.GatewayDefaults;
 import ai.generativearchitects.slay400.pcml.codec.OperationCodec;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -40,8 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
  * The errors reference of the documentation (gateway kickoff 09): one real response for every status the gateway answers
  * with, recorded by this test into {@code docs/examples/reference/errors/}, and the page generated from them and the
  * hand-written notes of {@code docs/reference/_notes/errors/}. The responses come from a running server with the mock of the
- * {@code shop} fixture; the two that a mock cannot produce (502 and 500) come from the pipeline with a stub of the call
- * interface. Fails when a committed file is not what the gateway answers; with {@code -Dslay400.docs.write=true} writes them.
+ * {@code shop} fixture; those that its mock does not produce (500, and the two kinds of 502) come from the pipeline with a
+ * stub of the call interface, the response over the limit with a codec whose limit is one value. Fails when a committed file is not what the gateway answers; with {@code -Dslay400.docs.write=true} writes them.
  *
  * <p>One substitution, so that a recording is the same at every run: a correlation ID the gateway made itself, because the
  * request was refused before its headers were read, is written {@code <generated>}.
@@ -74,6 +75,7 @@ class ErrorsReferenceTest {
             new Case("headers-too-large", "431 Request headers too large"),
             new Case("internal-error", "500 Internal server error"),
             new Case("program-call-failed", "502 The program call failed"),
+            new Case("response-too-large", "502 The program returned more data than the API allows"),
             new Case("service-unavailable", "503 Service unavailable"),
             new Case("program-timeout", "504 The program did not answer in time"));
 
@@ -129,6 +131,7 @@ class ErrorsReferenceTest {
             throw new IllegalStateException("not shown");
         }, "internal-error"));
         recorded.put("program-call-failed", pipeline((context, operation, input) -> new CallOutcome.Failed("not shown"), "program-call-failed"));
+        recorded.put("response-too-large", pipeline((context, operation, input) -> new CallOutcome.Returned(input), 1, "response-too-large"));
         return recorded;
     }
 
@@ -154,6 +157,11 @@ class ErrorsReferenceTest {
 
     /** A response of the pipeline with a stub of the call interface, written as the server writes it. */
     private String pipeline(ProgramCaller caller, String id) {
+        return pipeline(caller, GatewayDefaults.DEFAULT_MAX_RESPONSE_VALUES, id);
+    }
+
+    /** The same, with the limit of the response's values that a bundle would set. */
+    private String pipeline(ProgramCaller caller, int maxResponseValues, String id) {
         Path bundleFile = dir.resolve("shop-1.0.0.rpgapi");
         if (!Files.exists(bundleFile)) {
             Fixtures.bundle(dir, "shop");
@@ -162,7 +170,7 @@ class ErrorsReferenceTest {
         Map<ApiOperation, CompiledOperation> operations = new IdentityHashMap<>();
         Map<ApiOperation, Map<String, String>> injected = new IdentityHashMap<>();
         for (ApiOperation operation : bundle.model().operations()) {
-            operations.put(operation, new CompiledOperation(operation, HttpBinding.of(operation), OperationCodec.of(operation)));
+            operations.put(operation, new CompiledOperation(operation, HttpBinding.of(operation), OperationCodec.of(operation, maxResponseValues), maxResponseValues));
             injected.put(operation, Map.of("P0ENV", "T0001"));
         }
         TenantRuntime tenant = new TenantRuntime("acme", RouteTable.of(bundle.model()), operations,

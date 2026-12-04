@@ -83,7 +83,11 @@ class ResponseLimitTest {
         try (LogCapture log = new LogCapture("slay400.gateway")) {
             RuntimeResponse response = get(low);
             assertThat(response.status()).isEqualTo(502);
-            assertThat(new String(response.body(), StandardCharsets.UTF_8)).doesNotContain("X\"");
+            assertThat(new String(response.body(), StandardCharsets.UTF_8))
+                    .contains("\"type\":\"https://slay400.dev/problems/response-too-large\"")
+                    .contains("\"title\":\"The program returned more data than the API allows\"")
+                    .contains("\"detail\":\"The response has more values than the API allows.\"")
+                    .doesNotContain("X\"");
             assertThat(log.lines()).singleElement().satisfies(line -> {
                 assertThat(line.level()).isEqualTo(Level.WARNING);
                 assertThat(line.message()).isEqualTo("The response has more values than the limit of 3 of its bundle");
@@ -106,7 +110,9 @@ class ResponseLimitTest {
         assertThat(new String(response.body(), StandardCharsets.UTF_8)).startsWith("{\"rows\":[\"X\",").hasSize("{\"rows\":[]}".length() + over * 4 - 1);
         List<String> access = new ArrayList<>();
         Gateway byDefault = start("default-high", over + 10, over, Optional.empty(), access);
-        assertThat(get(byDefault).status()).isEqualTo(502);
+        RuntimeResponse refused = get(byDefault);
+        assertThat(refused.status()).isEqualTo(502);
+        assertThat(new String(refused.body(), StandardCharsets.UTF_8)).contains("https://slay400.dev/problems/response-too-large");
         assertThat(access.get(0)).contains("VAL104");
     }
 

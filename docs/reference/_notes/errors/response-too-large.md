@@ -1,0 +1,1 @@
+The program returned more values than the limit of its bundle, `defaults.maxResponseValues`, allows. Nothing of the response is sent. Ask for less, where the operation lets the request say how much; otherwise the operator raises the limit and publishes the bundle again. The gateway's warning names the limit, and the access line names the code VAL104.

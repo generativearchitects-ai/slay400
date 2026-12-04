@@ -14,6 +14,6 @@ The fields of the body:
 
 Nothing of IBM i reaches a body: no message ID, library, job, or text of an escape message. The access line names the problem, and the gateway's warnings give more for the operator.
 
-Each response below was recorded from the gateway by a test of this repository, with the mock backend of the `shop` example. The 500 and the 502 come from a stub of the program call, since a mock cannot produce them. Where the gateway made the correlation ID itself, it is written `<generated>`.
+Each response below was recorded from the gateway by a test of this repository, with the mock backend of the `shop` example. The 500 and the two 502s come from a stub of the program call. Where the gateway made the correlation ID itself, it is written `<generated>`.
 
 The Community Edition never answers 401 or 403: authentication is not part of it.
