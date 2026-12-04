@@ -4,6 +4,8 @@
 #
 #   docker build --build-arg REVISION=$(git rev-parse HEAD) -t gateway .
 #
+# A release builds it for linux/amd64 and linux/arm64 with its version, ci/release-build.sh (gateway kickoff 12).
+#
 # It holds no configuration, no bundle and no secret. Run it with a read-only root file system and a small tmpfs at /tmp,
 # where the gateway keeps the private copies of the bundles it loads (see the README).
 
@@ -14,10 +16,12 @@ ARG PRODUCT=slay400
 FROM eclipse-temurin:21.0.13_9-jre-noble@sha256:b4f9d2a0bc273417cf5219b7b832bbf0493ed500b7b57d5001d9f83374659060
 
 ARG PRODUCT
+ARG VERSION=unknown
 ARG REVISION=unknown
 ARG SOURCE=https://github.com/generativearchitects-ai/${PRODUCT}
 
 LABEL org.opencontainers.image.title="${PRODUCT} gateway, Community Edition" \
+      org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="${SOURCE}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.licenses="BUSL-1.1" \
