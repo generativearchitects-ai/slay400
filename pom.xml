@@ -173,6 +173,13 @@
           <artifactId>maven-dependency-plugin</artifactId>
           <version>3.8.1</version>
         </plugin>
+        <!-- Sets the release version from the tag, in the release workflow's checkout only (gateway kickoff 12,
+             decision 155). Fixed, so that a release never takes the newest plugin of the moment. -->
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>versions-maven-plugin</artifactId>
+          <version>2.25.3</version>
+        </plugin>
       </plugins>
     </pluginManagement>
   </build>
