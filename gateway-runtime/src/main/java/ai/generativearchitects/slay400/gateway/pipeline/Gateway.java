@@ -328,6 +328,9 @@ public final class Gateway {
                     if (decoded.problems().stream().anyMatch(p -> p.code().equals(RESPONSE_LIMIT))) {
                         LOG.log(System.Logger.Level.WARNING, "The response has more values than the limit of " + compiled.maxResponseValues() + " of its bundle",
                                 fields(trace, correlationId).code(RESPONSE_LIMIT));
+                        // A type of its own (decision 158): the client can ask for less. The detail names no value and no limit.
+                        return problem(ProblemDetails.of(ProblemKind.RESPONSE_TOO_LARGE, "The response has more values than the API allows."),
+                                trace, correlationId, Map.of());
                     }
                     return problem(ProblemDetails.of(ProblemKind.PROGRAM_CALL_FAILED, "The program returned data that the API cannot represent."),
                             trace, correlationId, Map.of());

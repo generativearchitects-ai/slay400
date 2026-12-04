@@ -1,0 +1,5 @@
+HTTP/1.1 502 Bad Gateway
+Content-Type: application/problem+json
+X-Correlation-Id: example-response-too-large
+
+{"type":"https://slay400.dev/problems/response-too-large","title":"The program returned more data than the API allows","status":502,"detail":"The response has more values than the API allows.","instance":"urn:slay400:request:example-response-too-large","tenant":"acme","environment":"test","correlationId":"example-response-too-large"}

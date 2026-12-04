@@ -42,8 +42,8 @@ jobs:
           if-no-files-found: ignore
 
   # The container image (kickoff 08, kickoff 10): built from the distribution of the Maven build and tested here; it holds no
-  # JTOpen (decision 143). It is never pushed:
-  # publishing an image is the owner's decision (decision 130). No registry login and no secret.
+  # JTOpen (decision 143). This workflow never pushes it: only a release does (release.yml, decision 159). No registry login
+  # and no secret.
   container:
     runs-on: ubuntu-latest
     steps:
@@ -61,6 +61,68 @@ jobs:
         run: ci/container-test.sh
       - name: No JTOpen in the distribution, the archives and the image
         run: ci/no-jt400.sh gateway-server/target/dist gateway-server/target/slay400-gateway-*.tar.gz gateway-server/target/slay400-gateway-*.zip --image gateway:ci
+
+  # The whole release path on every pull request, with an invented tag of the snapshot's own line (gateway kickoff 12): the
+  # check of the tag, then ci/release-build.sh, the same script release.yml runs (version set, build and tests, archives,
+  # the image for both architectures, its inspection and the container test), then the image saved and loaded again as the
+  # publishing job does. No login, no upload, no push, no secret.
+  release-dry-run:
+    # Named, not "latest", as in release.yml: the packages of ci/docker-multiarch.sh are those of this Ubuntu.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # Before the version is set: one of these tests expects the snapshot in the POMs.
+      - name: Tests of the release scripts
+        run: python3 -m unittest discover -s scripts
+      - name: An invented tag for the current line
+        run: |
+          snapshot="$(python3 -I -c "import xml.etree.ElementTree as E; print(E.parse('pom.xml').getroot().find('{http://maven.apache.org/POM/4.0.0}version').text)")"
+          echo "VERSION=${snapshot%-SNAPSHOT}-ci.1" >> "$GITHUB_ENV"
+      # As in release.yml, but the commit of a pull request is not in main: HEAD stands for main. And here only, Docker Hub
+      # that cannot be asked is a warning: a rate limit on a shared address must not fail an unrelated pull request.
+      - name: Check that the invented tag could be released
+        run: python3 scripts/check_release_tag.py --main HEAD --warn-if-docker-hub-unreachable "v$VERSION"
+      - name: Docker for two architectures
+        run: ci/docker-multiarch.sh --emulate-arm64
+      - name: Everything a release does before it publishes
+        run: ci/release-build.sh "$VERSION" "$RUNNER_TEMP/release"
+      - name: Nothing but the POMs changed in the checkout
+        run: |
+          git status --short
+          [ -z "$(git status --porcelain | grep -v 'pom\.xml$')" ]
+      - name: Load the saved image, as the publishing job does
+        run: |
+          docker image rm "generativearchitects/slay400:$VERSION"
+          ci/release-load.sh "$VERSION" "$RUNNER_TEMP/release"
+          ci/inspect-image.sh "generativearchitects/slay400:$VERSION" "$VERSION" "$GITHUB_SHA"
+      # The reading that the publishing job does after its push, tried on a public image pinned by its digest, the base image
+      # of the Dockerfile: the digest computed from what the registry answers must be the pinned one. It only reads. A
+      # registry that cannot be asked is a warning; another digest is a failure.
+      - name: Read an image back from the registry
+        run: |
+          base="$(sed -n 's/^FROM \([^ ]*@sha256:[0-9a-f]*\)$/\1/p' Dockerfile)"
+          [ -n "$base" ]
+          status=0
+          found="$(python3 scripts/publish_image.py --show "$base")" || status=$?
+          echo "$base"
+          echo "$found"
+          if [ "$status" -eq 2 ]; then
+            echo "::warning::The registry could not be asked for the base image."
+          else
+            [ "$status" -eq 0 ]
+            read_digest="$(printf '%s\n' "$found" | tail -n 1)"
+            [ "${read_digest%% *}" = "${base#*@}" ]
+          fi
+      - name: What would be pushed
+        run: |
+          python3 scripts/publish_image.py --dry-run --image generativearchitects/slay400 --version "$VERSION"
+          python3 scripts/publish_image.py --dry-run --image generativearchitects/slay400 --version "${VERSION%-ci.1}"
 
   # The launch scripts on Linux, macOS and Windows (gateway kickoff 10): LauncherTest runs bin/slay400-gateway, or
   # bin/slay400-gateway.cmd on Windows. A Java 17 is installed beside 21 for the test of an older Java on Windows, where the
@@ -89,7 +151,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           shellcheck --version | head -n 2
-          shellcheck gateway-server/src/launcher/bin/slay400-gateway ci/container-test.sh ci/no-jt400.sh install.sh ci/core-archive.sh
+          shellcheck gateway-server/src/launcher/bin/slay400-gateway ci/container-test.sh ci/no-jt400.sh install.sh ci/core-archive.sh \
+            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh
       # install.sh and install.ps1 (gateway kickoff 09), against a local stand-in for GitHub Releases, never the network:
       # install.sh on Linux and macOS, install.ps1 with pwsh on all three.
       - name: The install script tests

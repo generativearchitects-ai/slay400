@@ -95,7 +95,8 @@ The `Dockerfile` builds an image from the distribution of the Maven build; nothi
 is Eclipse Temurin 21 (the Java runtime without a JDK) on Ubuntu 24.04, pinned by digest. The image runs as user 10001, needs
 no write access except a temporary folder, and holds no configuration, no bundle, no secret and no JTOpen. Its entry point is
 the launcher, with the command `run --config /etc/slay400/gateway.yaml`; `docker run … gateway check --config
-/etc/slay400/gateway.yaml` checks instead. It is not published.
+/etc/slay400/gateway.yaml` checks instead. A release publishes it to Docker Hub as `generativearchitects/slay400`, for
+`linux/amd64` and `linux/arm64` (see [Release](#release)).
 
 ```
 ./mvnw -B package -DskipTests
@@ -148,6 +149,86 @@ published by writing them into the mounted folders; the gateway takes them witho
 **Stopping.** On `SIGTERM` (`docker stop`) the listeners stop taking connections, the requests in flight get up to 5 seconds
 to finish, then the poll thread stops and the backends close. The process exits with code 143. The default grace period of
 `docker stop`, 10 seconds, is enough.
+
+## Release
+
+For the owner. `main` always carries a snapshot version (`0.1.0-SNAPSHOT` now). A release takes its version from a tag,
+`v<version>`, and nowhere else: nothing is edited by hand before or after one. A release publishes:
+
+- on the GitHub Release of the tag: `slay400-gateway-<version>.tar.gz`, `.zip` and their two `.sha256` files;
+- on Docker Hub: `generativearchitects/slay400:<version>`, for `linux/amd64` and `linux/arm64`, and `latest` when the
+  version has no pre-release part (`0.1.0` moves `latest`, `0.1.0-alpha.1` does not).
+
+Neither holds JT400.
+
+**Before the first release**, once: create the GitHub environment `release` with a required reviewer, and in it the secrets
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token limited to the repository
+`generativearchitects/slay400`). Do it before the first tag: GitHub creates an environment that a workflow names and that
+does not exist, without any protection.
+
+1. **Name the version once**, on a commit that is in `main`, by either way:
+   - push a tag: `git tag v0.1.0-alpha.1 <commit> && git push origin v0.1.0-alpha.1`; or
+   - in GitHub's page, "Draft a new release", choose a new tag `v0.1.0-alpha.1` and **publish** it. Publishing creates the
+     tag, which starts the workflow; a release saved as a draft creates no tag and starts nothing (it is picked up once the
+     tag exists).
+
+   Prefer pushing the tag: a release published by hand has no archives until the workflow has attached them, after your
+   approval, so `install.sh` and `install.ps1` without a version fail in that time if it is the latest release.
+2. **You see** the `release` workflow start on the tag. Its job `check` runs `scripts/check_release_tag.py`: the form of the
+   tag, that its commit is in `main`, that it is on the line of the snapshot, that every module agrees, and that Docker Hub
+   has no image of this version.
+3. **You see** the job `build`: it sets the version in its own checkout, builds and tests, names the archives, builds the
+   image for both architectures, inspects it and runs the container test. Its log ends with the names and checksums of what
+   will be published. Nothing is published yet.
+4. **Approve** the job `publish` when GitHub asks for the environment `release` (up to 30 days). It checks that the secrets
+   are there, attaches the four files to the GitHub Release of the tag (the one you made, or a new **draft**, marked as a
+   pre-release for a version with a pre-release part), then pushes the image. The image is public from this moment. The job
+   then reads every pushed tag back from Docker Hub and fails unless its digest is that of the image `build` checked and its
+   platforms are exactly `linux/amd64` and `linux/arm64`.
+5. **Publish the GitHub Release** if it is a draft: review the four files, then publish it. The workflow never changes
+   whether an existing release is a draft, a pre-release or the latest.
+6. **Check**: `docker run --rm generativearchitects/slay400:<version> --version` prints `slay400-gateway <version>`, and so
+   does a gateway installed with `install.sh <version>`.
+
+After a release nothing is edited. When a line is finished, move `main` to the next snapshot with an ordinary pull request:
+`./mvnw versions:set -DnewVersion=<next>-SNAPSHOT -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false`.
+
+### When a step fails
+
+| What failed | What is published | What to do |
+|---|---|---|
+| `check`: the tag's form, commit or line | nothing | Read the message. Delete the tag (and a release made with it), fix what it names (for another line, move `main` first) and tag again. |
+| `check`: Docker Hub could not be asked | nothing | "Re-run failed jobs" later. |
+| `check`: the image is already on Docker Hub | what was there before | Choose another version. |
+| `build` | nothing | If the cause was passing (a download, the runner), "Re-run failed jobs". Otherwise fix it in `main` and release a new version. |
+| `publish`: a secret is missing | nothing | Create it in the environment `release`, then "Re-run failed jobs". |
+| `publish`: attaching the archives | perhaps some of the four files; no image | "Re-run failed jobs": the same release is found and files of the same name are replaced. |
+| `publish`: the login or the push | the four files; the image tags that the log names | Fix the cause (an expired token, Docker Hub), then "Re-run failed jobs". |
+| `publish`: the image read back is not the one checked, or cannot be read | the four files; the image tags that the log names, as they are on Docker Hub | The job cannot take them back. If it only could not read them, "Re-run failed jobs": it pushes the same image and reads again. If the digest or the platforms are wrong, [withdraw the image tags](#withdraw-an-image-tag). |
+| "Re-run failed jobs" on an older release without a pre-release part, when a newer one exists | `latest` has moved back to the older release | Point `latest` at the newer release again, after `docker login`, with the command of [Withdraw an image tag](#withdraw-an-image-tag): `docker buildx imagetools create -t generativearchitects/slay400:latest generativearchitects/slay400:<newest version without a pre-release part>`. |
+
+Use "Re-run failed jobs", not "Re-run all jobs", once a tag of the image is on Docker Hub: running `check` again refuses the
+version. "Re-run failed jobs" publishes what `build` already checked; GitHub keeps it for 35 days.
+
+### Withdraw an image tag
+
+1. On Docker Hub, open `generativearchitects/slay400`, "Tags", and delete the tag of the version.
+2. If `latest` was that image, delete `latest` too, or point it back at the release before, after `docker login`:
+   `docker buildx imagetools create -t generativearchitects/slay400:latest generativearchitects/slay400:<earlier version>`.
+3. Say it on the GitHub Release of the version (edit its text; turn it back into a draft or delete it to withdraw the
+   archives too).
+4. Release the correction as a new version. A copy that someone has already pulled stays with them.
+
+### A build from a tag by hand
+
+The same version as the workflow's, in a checkout of the tag, in one command (it edits the POMs there; commit nothing):
+
+```
+./mvnw versions:set -DnewVersion=0.1.0-alpha.1 -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false && ./mvnw package
+```
+
+Every pull request tries the whole release path with an invented tag of the snapshot's line (the `release-dry-run` job of
+the `build` workflow), without a login, an upload or a push.
 
 The project was called glow400 until 2026-11-16.
 

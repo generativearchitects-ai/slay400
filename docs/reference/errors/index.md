@@ -27,7 +27,7 @@ The fields of the body:
 
 Nothing of IBM i reaches a body: no message ID, library, job, or text of an escape message. The access line names the problem, and the gateway's warnings give more for the operator.
 
-Each response below was recorded from the gateway by a test of this repository, with the mock backend of the `shop` example. The 500 and the 502 come from a stub of the program call, since a mock cannot produce them. Where the gateway made the correlation ID itself, it is written `<generated>`.
+Each response below was recorded from the gateway by a test of this repository, with the mock backend of the `shop` example. The 500 and the two 502s come from a stub of the program call. Where the gateway made the correlation ID itself, it is written `<generated>`.
 
 The Community Edition never answers 401 or 403: authentication is not part of it.
 
@@ -160,6 +160,19 @@ Content-Type: application/problem+json
 X-Correlation-Id: example-program-call-failed
 
 {"type":"https://slay400.dev/problems/program-call-failed","title":"The program call failed","status":502,"instance":"urn:slay400:request:example-program-call-failed","tenant":"acme","environment":"test","correlationId":"example-program-call-failed"}
+```
+
+## 502 The program returned more data than the API allows
+
+The program returned more values than the limit of its bundle, `defaults.maxResponseValues`, allows. Nothing of the response is sent. Ask for less, where the operation lets the request say how much; otherwise the operator raises the limit and publishes the bundle again. The gateway's warning names the limit, and the access line names the code VAL104.
+
+<!-- snippet: examples/reference/errors/response-too-large.http -->
+```http
+HTTP/1.1 502 Bad Gateway
+Content-Type: application/problem+json
+X-Correlation-Id: example-response-too-large
+
+{"type":"https://slay400.dev/problems/response-too-large","title":"The program returned more data than the API allows","status":502,"detail":"The response has more values than the API allows.","instance":"urn:slay400:request:example-response-too-large","tenant":"acme","environment":"test","correlationId":"example-response-too-large"}
 ```
 
 ## 503 Service unavailable
