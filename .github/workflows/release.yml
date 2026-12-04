@@ -50,7 +50,8 @@ jobs:
 
   build:
     needs: check
-    runs-on: ubuntu-latest
+    # Named, not "latest": the packages of ci/docker-multiarch.sh are those of this Ubuntu; the dry run uses the same.
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -76,7 +77,7 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: release
     # contents: write, in this job only (the workflow default above stays read): finds or creates the GitHub Release of the

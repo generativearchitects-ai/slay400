@@ -67,7 +67,8 @@ jobs:
   # the image for both architectures, its inspection and the container test), then the image saved and loaded again as the
   # publishing job does. No login, no upload, no push, no secret.
   release-dry-run:
-    runs-on: ubuntu-latest
+    # Named, not "latest", as in release.yml: the packages of ci/docker-multiarch.sh are those of this Ubuntu.
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

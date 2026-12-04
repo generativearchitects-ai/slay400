@@ -14,8 +14,9 @@ fi
 
 if [ "${1:-}" = "--emulate-arm64" ]; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq --no-install-recommends qemu-user-static
-  dpkg-query -W -f='qemu-user-static ${Version}\n' qemu-user-static
+  # Ubuntu 26.04: qemu-user holds the static emulators, qemu-user-binfmt registers them with the kernel.
+  sudo apt-get install -y -qq --no-install-recommends qemu-user qemu-user-binfmt
+  dpkg-query -W -f='${Package} ${Version}\n' qemu-user qemu-user-binfmt
   grep -H -E '^(enabled|flags)' /proc/sys/fs/binfmt_misc/qemu-aarch64
 fi
 
