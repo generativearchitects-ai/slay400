@@ -29,6 +29,12 @@ slay400-gateway help
 `check` opens no connection to an IBM i. `JAVA_OPTS` and `SLAY400_GATEWAY_OPTS` go to the JVM. Exit codes: 0, 1 when the
 start or the check finds an error, 2 for a usage error, 70 when no Java 21 or later is found, 143 after `SIGTERM`.
 
+Windows has no `SIGTERM`: Ctrl+C in the console stops the gateway in the same orderly way (the Java process exits with
+130). Ending the process (`taskkill /F`, `Stop-Process`, the Task Manager) ends it at once: requests in flight are cut and
+no `stopping` or `stopped` line is written.
+
+`./mvnw verify` builds and tests it. The build is tested on Linux, Windows and macOS, and a clone needs no Git setting.
+
 The build writes the same distribution as `gateway-server/target/slay400-gateway-<version>.tar.gz` and `.zip`: one folder
 with `bin/` (the launchers), `lib/` (the gateway, `lib/ibmi/` the ibmi backend, `lib/ext/` empty, for JTOpen), `LICENSE`,
 `THIRD-PARTY-NOTICES.md`, `bom.json` and `VERSION`.
@@ -85,6 +91,8 @@ On macOS, `shasum -a 256 -c -` in place of `sha256sum -c -`. The gateway itself 
   in it are looked at, only at start; a jar is JTOpen when it holds `com/ibm/as400/access/AS400.class`. It is loaded with the
   `ibmi` backend, by a class loader of their own; nothing else of the folder is loaded. The start line names the folder and
   the version found: `"ext":"…/lib/ext","jt400":"21.0.7"`.
+- On Windows the jar is held open while the gateway runs and cannot be deleted or renamed: stop the gateway before you
+  replace it.
 - **Verified versions:** 21.0.7. Another version starts, with the warning GWY028.
 - **No JTOpen** and an `ibmi` environment: the start (and `check`) stops with **GWY026**, which names the folder and this
   section. More than one JTOpen jar in the folder: GWY027. Other files in it are not loaded, with the warning GWY029.

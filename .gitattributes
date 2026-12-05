@@ -1,5 +1,27 @@
-# The Windows launcher keeps Windows line ends, which cmd.exe needs for its labels.
+# Line endings and binary files (gateway kickoff 13, decision 162).
+#
+# Text is stored with line feed and checked out with line feed on every system, whatever core.autocrlf says: the tests
+# compare files with expected text, and a checkout with CRLF made them fail on Windows. Nobody has to set anything in Git.
+# This covers install.sh, install.ps1, the CI scripts and the POSIX launcher.
+* text=auto eol=lf
+
+# Batch files need CRLF in the working tree, for cmd.exe and its labels (the stored content is line feed).
 *.cmd text eol=crlf
-# The POSIX launcher and the CI scripts keep Unix line ends.
-*.sh text eol=lf
-gateway-server/src/launcher/bin/slay400-gateway text eol=lf
+
+# The Maven wrapper script for Windows (after the rule above, which it overrides) is stored with CRLF and stays that way:
+# no conversion in either direction.
+mvnw.cmd -text
+
+# The recorded examples of the documentation are compared with what the gateway and the tools write: checked out exactly
+# as stored.
+docs/examples/**/expected/** -text
+docs/examples/reference/** -text
+
+# Binary files: never converted.
+*.rpgapi binary
+*.zip binary
+*.jar binary
+*.gz binary
+*.png binary
+*.jpg binary
+*.ico binary

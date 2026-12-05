@@ -18,6 +18,7 @@ import java.util.logging.LogRecord;
  * <p>{@code time} is UTC, ISO 8601, to the millisecond: always three digits after the second. {@code level} is {@code error} for {@code SEVERE}, {@code warning} for {@code WARNING}, and
  * {@code info} for everything below. The fields of {@link LogFields} come from a parameter of the record and are left out when
  * absent; {@code exception} (class and message) and {@code stack} (one string, causes included) when there is an exception.
+ * The lines of the stack are separated by a line feed on every system (decision 162).
  *
  * <p>A line is never broken: every control character is escaped. The message, the exception text and the stack go through
  * {@link LogRedaction} first, and each is cut at its bound, with {@code "truncated":true} when one was cut.
@@ -112,7 +113,13 @@ public final class JsonLogFormatter extends Formatter {
 
     private static String stack(Throwable thrown) {
         StringWriter text = new StringWriter();
-        try (PrintWriter writer = new PrintWriter(text)) {
+        // The line ends that printStackTrace writes are line feeds on every system; what a message holds stays as it is.
+        try (PrintWriter writer = new PrintWriter(text) {
+            @Override
+            public void println() {
+                write('\n');
+            }
+        }) {
             thrown.printStackTrace(writer);
         }
         return text.toString().stripTrailing();
