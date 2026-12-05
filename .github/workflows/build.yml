@@ -191,8 +191,18 @@ jobs:
           python3 scripts/docs/check_snippets.py
       - name: Build the distribution
         run: ./mvnw -B package -DskipTests
+      # The guide "Run in a container" (kickoff 14, decision 163): its example runs the image under the name and the example
+      # version that the page uses, so that image is built here, from this commit, for the runner's architecture only. From
+      # then on the image registry cannot be reached, and after the examples ci/guide_image.py proves that the name still
+      # means the image built here and that nothing was pulled. No login and no push.
+      - name: The image of the container guide, built from this commit
+        run: python3 ci/guide_image.py build "$RUNNER_TEMP/guide-image.json"
+      - name: Close the way to the image registry
+        run: echo "127.0.0.1 registry-1.docker.io auth.docker.io index.docker.io production.cloudflare.docker.com" | sudo tee -a /etc/hosts
       - name: The examples
         run: |
           SLAY400_CORE_ARCHIVE="$(ci/core-archive.sh "$RUNNER_TEMP/slay400-core")"
           export SLAY400_CORE_ARCHIVE
           python3 scripts/docs/run_examples.py
+      - name: The image was not pulled over, and the example left nothing running
+        run: python3 ci/guide_image.py verify "$RUNNER_TEMP/guide-image.json"

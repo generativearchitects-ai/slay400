@@ -8,7 +8,7 @@ slay400 turns RPG programs on IBM i (AS/400) into managed, AI-ready APIs, genera
 
 This repository holds the gateway runtime, Community Edition: it interprets the `descriptor.json` of a bundle built by [slay400-core](https://github.com/generativearchitects-ai/slay400-core) and serves the generated APIs.
 
-**Status: early development.** Nothing here is released.
+**Status: alpha.** Releases are on [GitHub](https://github.com/generativearchitects-ai/slay400/releases), as archives, and the container image is on [Docker Hub](https://hub.docker.com/r/generativearchitects/slay400) as `generativearchitects/slay400`. Interfaces and configuration can still change between versions.
 
 ## Run it
 
@@ -40,7 +40,7 @@ The documentation is in [`docs/`](https://github.com/generativearchitects-ai/sla
 - [Serve with a mock](https://github.com/generativearchitects-ai/slay400/blob/main/docs/get-started/serve-with-a-mock/index.md): the quickstart's bundle, served and called, without an IBM i.
 - [Call a program on IBM i](https://github.com/generativearchitects-ai/slay400/blob/main/docs/tutorials/call-a-program-on-ibm-i/index.md) and [Publish a new version](https://github.com/generativearchitects-ai/slay400/blob/main/docs/tutorials/publish-a-new-version/index.md).
 - Guides: [Tenants and environments](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tenants-and-environments/index.md), [Credentials](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/credentials/index.md),
-  [TLS and metrics](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tls-and-metrics/index.md).
+  [TLS and metrics](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/tls-and-metrics/index.md), [Run in a container](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/run-in-a-container/index.md).
 - Reference: [configuration](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/configuration/index.md), [URLs and routes](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/urls-and-routes/index.md),
   [errors](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/errors/index.md), [logs](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/logs/index.md), [metrics](https://github.com/generativearchitects-ai/slay400/blob/main/docs/reference/metrics/index.md).
 - Concepts: [How a call works](https://github.com/generativearchitects-ai/slay400/blob/main/docs/concepts/how-a-call-works/index.md).
@@ -92,63 +92,17 @@ On macOS, `shasum -a 256 -c -` in place of `sha256sum -c -`. The gateway itself 
 ## The container image
 
 The `Dockerfile` builds an image from the distribution of the Maven build; nothing is compiled in the image. The base image
-is Eclipse Temurin 21 (the Java runtime without a JDK) on Ubuntu 24.04, pinned by digest. The image runs as user 10001, needs
-no write access except a temporary folder, and holds no configuration, no bundle, no secret and no JTOpen. Its entry point is
-the launcher, with the command `run --config /etc/slay400/gateway.yaml`; `docker run … gateway check --config
-/etc/slay400/gateway.yaml` checks instead. A release publishes it to Docker Hub as `generativearchitects/slay400`, for
-`linux/amd64` and `linux/arm64` (see [Release](#release)).
+is Eclipse Temurin 21 (the Java runtime without a JDK) on Ubuntu 24.04, pinned by digest. A release publishes it to Docker
+Hub as `generativearchitects/slay400`, for `linux/amd64` and `linux/arm64` (see [Release](#release)). To build it from a
+checkout:
 
 ```
 ./mvnw -B package -DskipTests
 docker build --build-arg REVISION=$(git rev-parse HEAD) -t gateway .
 ```
 
-Fixed places in the container:
-
-| Path | What |
-|---|---|
-| `/etc/slay400/gateway.yaml` | the configuration; without it the gateway stops with GWY001 |
-| `/var/lib/slay400/bundles` | a folder for the bundles (name it in `bundles`) |
-| `/opt/slay400/ext` | the folder for JTOpen (`SLAY400_GATEWAY_EXT`): mount a folder that holds `jt400-21.0.7.jar`, for an `ibmi` environment |
-| `/tmp` | the private copies of the bundles while they load: mount a small `tmpfs` |
-
-A configuration for the container listens on all addresses, and names the bundle folder and the certificate:
-
-```yaml
-server:
-  address: 0.0.0.0
-  port: 8443
-  tls:
-    certificate: /etc/slay400/tls/tls.crt
-    key: /etc/slay400/tls/tls.key
-management:
-  address: 0.0.0.0
-  port: 9090
-tenants:
-  acme:
-    bundles: [/var/lib/slay400/bundles]
-    environments:
-      test: { code: T0001, backend: mock }
-```
-
-```
-docker run --read-only --tmpfs /tmp:rw,size=300m \
-  -v $PWD/etc:/etc/slay400:ro \
-  -v $PWD/bundles:/var/lib/slay400/bundles:ro \
-  -v $PWD/ext:/opt/slay400/ext:ro \
-  -p 8443:8443 -p 127.0.0.1:9090:9090 \
-  gateway
-```
-
-The `ext` mount is needed only with an `ibmi` environment; `ext/` holds the JTOpen jar downloaded as above.
-
-`etc/` holds `gateway.yaml` and `tls/tls.crt` and `tls/tls.key`, readable by user 10001. The `tmpfs` needs room for the
-largest set of bundles the gateway loads at once (each file is at most 132 MiB). New bundles and a new certificate are
-published by writing them into the mounted folders; the gateway takes them without a restart.
-
-**Stopping.** On `SIGTERM` (`docker stop`) the listeners stop taking connections, the requests in flight get up to 5 seconds
-to finish, then the poll thread stops and the backends close. The process exits with code 143. The default grace period of
-`docker stop`, 10 seconds, is enough.
+How to run it, what to mount, health, logs, stopping, JT400 and memory: the guide
+[Run in a container](https://github.com/generativearchitects-ai/slay400/blob/main/docs/guides/run-in-a-container/index.md).
 
 ## Release
 
@@ -189,6 +143,9 @@ does not exist, without any protection.
    whether an existing release is a draft, a pre-release or the latest.
 6. **Check**: `docker run --rm generativearchitects/slay400:<version> --version` prints `slay400-gateway <version>`, and so
    does a gateway installed with `install.sh <version>`.
+
+The guide [Run in a container](docs/guides/run-in-a-container/index.md) names a released version as an example value: it is
+brought up to date in any pull request that touches the page, and no release depends on it.
 
 After a release nothing is edited. When a line is finished, move `main` to the next snapshot with an ordinary pull request:
 `./mvnw versions:set -DnewVersion=<next>-SNAPSHOT -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false`.
