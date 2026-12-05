@@ -36,6 +36,15 @@ jobs:
       - name: Line ends of the files in the archives
         shell: bash
         run: python3 ci/check_line_ends.py gateway-server/target/slay400-gateway-*.tar.gz gateway-server/target/slay400-gateway-*.zip
+      # Where the build writes line feeds anyway, the conversion in the archives changes nothing: they are the distribution
+      # folder, byte for byte.
+      - name: The archive is the distribution, byte for byte
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          unpacked="$(mktemp -d)"
+          tar -xzf gateway-server/target/slay400-gateway-*.tar.gz -C "$unpacked"
+          diff -r gateway-server/target/dist "$unpacked"/slay400-gateway-*
       - name: shellcheck of the shell scripts
         if: runner.os == 'Linux'
         run: |
