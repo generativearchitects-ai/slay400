@@ -118,7 +118,7 @@ docker run -d --rm --name slay400 --read-only --tmpfs /tmp:rw,size=300m \
 until curl -fs -o /dev/null http://127.0.0.1:9090/health/ready; do sleep 1; done
 ```
 
-The `tmpfs` needs room for the largest set of bundles that the gateway loads at once. If the container stops instead of becoming ready, `--rm` removes it with its log: end the wait with Ctrl+C, and run the same command without `-d` to read what it prints.
+The `tmpfs` needs room for the largest set of bundles that the gateway loads at once; each bundle file is at most 132 MiB. If the container stops instead of becoming ready, `--rm` removes it with its log: end the wait with Ctrl+C, and run the same command without `-d` to read what it prints.
 
 Call an operation:
 
