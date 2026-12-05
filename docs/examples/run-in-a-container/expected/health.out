@@ -1,0 +1,5 @@
+{"status":"ok"}
+{"status":"ok"}
+rpgapi_bundle_info{tenant="acme",name="shop",version="1.0.0"} 1
+rpgapi_ready 1
+healthy
