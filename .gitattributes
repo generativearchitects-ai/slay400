@@ -3,3 +3,5 @@
 # The POSIX launcher and the CI scripts keep Unix line ends.
 *.sh text eol=lf
 gateway-server/src/launcher/bin/slay400-gateway text eol=lf
+# The Maven wrapper script for Windows is stored with CRLF and never converted in either direction (kickoff 13, as the core).
+mvnw.cmd -text
