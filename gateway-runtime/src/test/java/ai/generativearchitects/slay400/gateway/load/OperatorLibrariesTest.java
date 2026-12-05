@@ -32,6 +32,9 @@ class OperatorLibrariesTest {
     @TempDir
     Path dir;
 
+    /** The class of the backend the tests make: in its jar only. */
+    private static final String BACKEND_CLASS = "test/backend/TestBackend.class";
+
     // ---- jars made by the test
 
     /** A jar with these entries, each with these bytes. */
@@ -97,6 +100,10 @@ class OperatorLibrariesTest {
         Path classes = compile("backend", Map.of("test.backend.TestBackend", """
                 package test.backend;
                 public final class TestBackend implements ai.generativearchitects.slay400.gateway.call.BackendProvider {
+                    /** Leaves its loader where the test finds it, also when no instance can be made. */
+                    static {
+                        System.getProperties().put("test.backend.loader", TestBackend.class.getClassLoader());
+                    }
                     /** Fails without JTOpen, as the real backend does. */
                     private final Object entry = new com.ibm.as400.access.AS400();
                     public TestBackend() { }
@@ -237,7 +244,9 @@ class OperatorLibrariesTest {
         assertThat(provider.getClass().getMethod("entryLoader").invoke(provider)).isSameAs(loader);
         assertThat(BackendProvider.class.getClassLoader()).isSameAs(getClass().getClassLoader());
         assertThat(OperatorLibraries.unavailable(found, loaded)).isEmpty();
-        // The gateway keeps the loader for as long as it runs; the test lets go of it, so that Windows can remove the jars.
+        // The gateway keeps the loader open for as long as it runs: it still finds what is in its jars.
+        assertThat(loader.getResource(BACKEND_CLASS)).isNotNull();
+        // The test lets go of it, so that Windows can remove the jars.
         ((URLClassLoader) loader).close();
     }
 
@@ -268,6 +277,8 @@ class OperatorLibrariesTest {
         assertThat(OperatorLibraries.unavailable(found, loaded).get(Backend.IBMI)).isEqualTo(new StartOptions.Unavailable("GWY026",
                 "cannot be loaded with jt400-21.0.7.jar (ClassFormatError), the JTOpen jar in " + ext + "; it may be incomplete (see "
                         + OperatorLibraries.DOCUMENTATION + ")"));
+        // The loader that was of no use is closed: it finds nothing any more.
+        assertThat(((ClassLoader) System.getProperties().remove("test.backend.loader")).getResource(BACKEND_CLASS)).isNull();
         // Nothing holds the jars: Windows refuses to delete a file that is still open.
         Files.delete(ext.resolve("jt400-21.0.7.jar"));
         Files.delete(backend);
