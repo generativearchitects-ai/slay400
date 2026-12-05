@@ -259,7 +259,7 @@ It prints:
 "level":"info","logger":"io.helidon.webserver.ServerListener"
 ```
 
-The [logs reference](/docs/reference/logs/) explains every field, and the [metrics reference](https://github.com/generativearchitects-ai/slay400/blob/v0.1.0-alpha.1/docs/reference/metrics/index.md) every metric.
+The [logs reference](/docs/reference/logs/) explains every field, and the [metrics reference](/docs/reference/metrics/) every metric.
 
 ## Stop it
 
