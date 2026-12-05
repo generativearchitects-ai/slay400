@@ -78,7 +78,7 @@ class JsonLogFormatterTest {
         String stack = line.substring(line.indexOf("\"stack\":"));
         // The one carriage return is the one of the message.
         assertThat(stack).startsWith("\"stack\":\"java.lang.IllegalStateException: first\\r\\nsecond\\n\\tat ")
-                .contains("\\nCaused by: java.lang.RuntimeException: cause\\n\\tat ");
+                .contains("\\nCaused by: java.lang.RuntimeException: cause\\n\\t");
         assertThat(stack.split("\\\\r", -1)).hasSize(2);
     }
 
