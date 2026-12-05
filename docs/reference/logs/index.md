@@ -53,7 +53,7 @@ The address and port of the API listener, how many tenants, environments and ope
 
 The bundles now served, with their versions; how many operations were added, removed and changed; and how long the load took.
 
-`stopping` and `stopped`, on `SIGTERM`: before the listeners stop taking connections, and after the requests in flight finished and the backends closed. They have no other field.
+`stopping` and `stopped`, on `SIGTERM`: before the listeners stop taking connections, and after the requests in flight finished and the backends closed. They have no other field. Windows has no `SIGTERM`: there they are written on Ctrl+C, and not when the process is ended from outside.
 
 ## Log records
 
