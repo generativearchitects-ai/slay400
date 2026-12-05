@@ -125,7 +125,7 @@ class OperatorLibrariesTest {
     void theFolderIsTheVariableThenLibExtOfTheDistributionThenNone() {
         Properties home = new Properties();
         home.setProperty(OperatorLibraries.HOME_PROPERTY, dir.toString());
-        assertThat(OperatorLibraries.folder(name -> name.equals("SLAY400_GATEWAY_EXT") ? "/opt/slay400/ext" : null, home)).contains(Path.of("/opt/slay400/ext"));
+        assertThat(OperatorLibraries.folder(name -> name.equals("SLAY400_GATEWAY_EXT") ? "/opt/slay400/ext" : null, home)).contains(Path.of("/opt/slay400/ext").toAbsolutePath());
         assertThat(OperatorLibraries.folder(name -> null, home)).contains(dir.resolve("lib/ext").toAbsolutePath().normalize());
         assertThat(OperatorLibraries.folder(name -> "  ", home)).contains(dir.resolve("lib/ext").toAbsolutePath().normalize());
         assertThat(OperatorLibraries.folder(name -> null, new Properties())).isEmpty();
@@ -147,7 +147,8 @@ class OperatorLibrariesTest {
         OperatorLibraries.Found found = OperatorLibraries.scan(ext);
         assertThat(found.jt400()).isEmpty();
         assertThat(found.diagnostics()).isEmpty();
-        assertThat(found.startFields()).isEqualTo(",\"ext\":\"" + ext + "\",\"jt400\":\"none\"");
+        // The path as the system writes it, in a JSON string: the backslashes of Windows are escaped.
+        assertThat(found.startFields()).isEqualTo(",\"ext\":\"" + ext.toString().replace("\\", "\\\\") + "\",\"jt400\":\"none\"");
     }
 
     @Test
@@ -236,6 +237,8 @@ class OperatorLibrariesTest {
         assertThat(provider.getClass().getMethod("entryLoader").invoke(provider)).isSameAs(loader);
         assertThat(BackendProvider.class.getClassLoader()).isSameAs(getClass().getClassLoader());
         assertThat(OperatorLibraries.unavailable(found, loaded)).isEmpty();
+        // The gateway keeps the loader for as long as it runs; the test lets go of it, so that Windows can remove the jars.
+        ((URLClassLoader) loader).close();
     }
 
     @Test
@@ -253,7 +256,7 @@ class OperatorLibrariesTest {
     }
 
     @Test
-    void aJtopenJarWhoseClassesCannotBeLoadedIsReportedNotThrown() throws IOException {
+    void aJtopenJarWhoseClassesCannotBeLoadedIsReportedNotThrownAndNoJarIsHeld() throws IOException {
         Path ext = dir.resolve("ext");
         // The scan's idea of JTOpen, with an entry class that is not a class: creating the backend fails with a LinkageError.
         jt400(ext.resolve("jt400-21.0.7.jar"), "21.0.7");
@@ -265,6 +268,9 @@ class OperatorLibrariesTest {
         assertThat(OperatorLibraries.unavailable(found, loaded).get(Backend.IBMI)).isEqualTo(new StartOptions.Unavailable("GWY026",
                 "cannot be loaded with jt400-21.0.7.jar (ClassFormatError), the JTOpen jar in " + ext + "; it may be incomplete (see "
                         + OperatorLibraries.DOCUMENTATION + ")"));
+        // Nothing holds the jars: Windows refuses to delete a file that is still open.
+        Files.delete(ext.resolve("jt400-21.0.7.jar"));
+        Files.delete(backend);
     }
 
     @Test

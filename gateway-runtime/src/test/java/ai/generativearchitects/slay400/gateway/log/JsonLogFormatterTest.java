@@ -71,6 +71,18 @@ class JsonLogFormatterTest {
     }
 
     @Test
+    void theLinesOfAStackEndWithALineFeedOnEverySystemAndAMessageStaysAsItIs() {
+        LogRecord record = record(Level.SEVERE, "Unexpected error");
+        record.setThrown(new IllegalStateException("first\r\nsecond", new RuntimeException("cause")));
+        String line = formatter.format(record);
+        String stack = line.substring(line.indexOf("\"stack\":"));
+        // The one carriage return is the one of the message.
+        assertThat(stack).startsWith("\"stack\":\"java.lang.IllegalStateException: first\\r\\nsecond\\n\\tat ")
+                .contains("\\nCaused by: java.lang.RuntimeException: cause\\n\\tat ");
+        assertThat(stack.split("\\\\r", -1)).hasSize(2);
+    }
+
+    @Test
     void anExceptionCarriedByTheFieldsIsWrittenAsTheExceptionOfTheRecord() {
         String line = formatter.format(record(Level.SEVERE, "Unexpected error", LogFields.request("c-2").thrown(new IllegalArgumentException("x"))));
         assertThat(line).contains("\"correlationId\":\"c-2\"").contains("\"exception\":\"java.lang.IllegalArgumentException: x\"").contains("\"stack\":");
