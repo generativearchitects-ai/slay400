@@ -19,31 +19,48 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Every line the running gateway writes, on either stream, is one JSON line (kickoff 11, A2). The real {@code Main} runs in a
- * child JVM; the test drives a start, calls of every outcome, refusals of the listener of every kind, a reload, a refused reload
- * and a stop on SIGTERM, then parses every line of standard output and standard error.
+ * child JVM. One test, on every system, drives a start, calls of every outcome, refusals of the listener of every kind, a
+ * reload and a refused reload, ends the process, then parses every line of standard output and standard error. The other, where
+ * there is a SIGTERM, drives the orderly stop and parses its lines too (kickoff 13).
  */
 class OneVoiceTest {
 
     @TempDir
     Path dir;
 
-    @Test
-    void noLineOfTheRunningGatewayFailsToParseAsJson() throws Exception {
+    /** The gateway in a child JVM, serving the shop bundle from {@code bundles/}, and the files its streams go to. */
+    private record Child(Process process, int[] ports, Path bundles, Path out, Path err) {
+    }
+
+    private Child startGateway() throws IOException {
         Path bundles = Files.createDirectories(dir.resolve("bundles"));
         Fixtures.bundle(bundles, "shop");
-        Path next = bundle("1.1.0");
         int[] ports = ServerFixture.freePorts(2);
         Files.writeString(dir.resolve("config.yaml"), "server: { port: " + ports[0] + " }\nmanagement: { port: " + ports[1] + " }\nreload:\n  intervalSeconds: 1\n"
                 + "tenants:\n  acme:\n    bundles: [./bundles]\n    environments:\n      test: { code: T0001, backend: mock }\n");
         Path out = dir.resolve("stdout.log");
         Path err = dir.resolve("stderr.log");
-        Process gateway = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
+        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
                 Main.class.getName(), "run", "--config", dir.resolve("config.yaml").toString())
                 .redirectOutput(out.toFile()).redirectError(err.toFile()).start();
+        return new Child(process, ports, bundles, out, err);
+    }
+
+    @Test
+    void noLineOfTheRunningGatewayFailsToParseAsJson() throws Exception {
+        Path next = bundle("1.1.0");
+        Child child = startGateway();
+        Process gateway = child.process();
+        int[] ports = child.ports();
+        Path bundles = child.bundles();
+        Path out = child.out();
+        Path err = child.err();
         try {
             awaitLine(out, "\"event\":\"started\"");
             // Calls of every outcome, a hostile path among them.
@@ -67,53 +84,87 @@ class OneVoiceTest {
             awaitLine(out, "\"event\":\"reloaded\"");
             Files.writeString(bundles.resolve("broken.rpgapi"), "not a bundle");
             awaitLine(err, "cannot be served");
-        } catch (Throwable e) {
+            for (String status : List.of("\"status\":422", "\"status\":413", "\"status\":414")) {
+                awaitLine(out, status);
+            }
+        } finally {
+            // SIGTERM where there is one; on Windows the process ends at once.
             gateway.destroy();
-            throw e;
+            assertThat(gateway.waitFor(30, TimeUnit.SECONDS)).isTrue();
         }
-        // The stop: a request in flight (the mock's 300 ms order), then SIGTERM, then, from the stopping line on, a probe that asks
-        // /health/ready until the port closes. The gateway's hook is the one stop, so ready is never 200 again.
-        java.util.concurrent.CompletableFuture<Integer> inFlight = java.util.concurrent.CompletableFuture.supplyAsync(
-                () -> status(ports[0], "/acme/test/orders/5/status"));
-        Thread.sleep(100);
-        gateway.destroy();
-        // SIGTERM is sent; the gateway's hook runs once the JVM receives it, and writes the stopping line after clearing ready.
-        awaitLine(out, "\"event\":\"stopping\"");
-        List<Integer> heard = new ArrayList<>();
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while (gateway.isAlive() && System.nanoTime() < until) {
-            int status = status(ports[1], "/health/ready");
-            heard.add(status);
-            if (status == -1) {
-                break;
-            }
-        }
-        assertThat(gateway.waitFor(30, TimeUnit.SECONDS)).isTrue();
-        assertThat(gateway.exitValue()).isEqualTo(143);
-        assertThat(heard).as("what /health/ready answered after SIGTERM").doesNotContain(200);
-        assertThat(inFlight.get(10, TimeUnit.SECONDS)).as("the request in flight").isEqualTo(200);
-        List<String> stdout = Files.readAllLines(out, StandardCharsets.UTF_8);
-        List<String> stderr = Files.readAllLines(err, StandardCharsets.UTF_8);
-        List<String> broken = new ArrayList<>();
-        for (String line : stdout) {
-            if (!Json.isObject(line)) {
-                broken.add("stdout: " + line);
-            }
-        }
-        for (String line : stderr) {
-            if (!Json.isObject(line)) {
-                broken.add("stderr: " + line);
-            }
-        }
-        assertThat(broken).as("lines that are not one JSON object").isEmpty();
-        assertThat(String.join("\n", stdout)).contains("\"event\":\"started\"").contains("\"event\":\"reloaded\"").contains("\"event\":\"stopping\"")
-                .contains("\"event\":\"stopped\"").contains("\"status\":422").contains("\"status\":413").contains("\"status\":414");
-        assertThat(String.join("\n", stderr)).contains("\"logger\":\"io.helidon.").contains("\"level\":\"warning\",\"logger\":\"slay400.gateway\"")
-                .doesNotContain("There is no Helidon logging implementation")
-                // Helidon's own shutdown hook is off: the gateway's hook is the one stop.
-                .doesNotContain("Shutdown requested by JVM shutting down");
+        String stdout = jsonLines(out);
+        String stderr = jsonLines(err);
+        assertThat(stdout).contains("\"event\":\"started\"").contains("\"event\":\"reloaded\"").contains("\"status\":422").contains("\"status\":413")
+                .contains("\"status\":414");
+        assertThat(stderr).contains("\"logger\":\"io.helidon.").contains("\"level\":\"warning\",\"logger\":\"slay400.gateway\"")
+                .doesNotContain("There is no Helidon logging implementation");
         // Nothing of the hostile request reached a line as a value.
-        assertThat(String.join("\n", stdout) + String.join("\n", stderr)).doesNotContain("\"level\":\"error\",\"x\"").doesNotContain("%0A%22");
+        assertThat(stdout + stderr).doesNotContain("\"level\":\"error\",\"x\"").doesNotContain("%0A%22");
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows has no SIGTERM: Process.destroy ends the process at once, and no shutdown hook runs")
+    void aStopOnSigtermIsOrderlyAndItsLinesAreJsonToo() throws Exception {
+        Child child = startGateway();
+        Process gateway = child.process();
+        int[] ports = child.ports();
+        Path out = child.out();
+        try {
+            awaitLine(out, "\"event\":\"started\"");
+            // The first request of a new JVM is slow: not the one to measure the stop with.
+            assertThat(status(ports[0], "/acme/test/orders/1001/status")).isEqualTo(200);
+            // The stop: a request in flight (the mock's 300 ms order), then SIGTERM, then, from the stopping line on, a probe that
+            // asks /health/ready until the port closes. The gateway's hook is the one stop, so ready is never 200 again.
+            java.util.concurrent.CompletableFuture<Integer> inFlight = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> status(ports[0], "/acme/test/orders/5/status"));
+            awaitInFlight(ports[1]);
+            gateway.destroy();
+            // SIGTERM is sent; the gateway's hook runs once the JVM receives it, and writes the stopping line after clearing ready.
+            awaitLine(out, "\"event\":\"stopping\"");
+            List<Integer> heard = new ArrayList<>();
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (gateway.isAlive() && System.nanoTime() < until) {
+                int status = status(ports[1], "/health/ready");
+                heard.add(status);
+                if (status == -1) {
+                    break;
+                }
+            }
+            assertThat(gateway.waitFor(30, TimeUnit.SECONDS)).isTrue();
+            assertThat(gateway.exitValue()).isEqualTo(143);
+            assertThat(heard).as("what /health/ready answered after SIGTERM").doesNotContain(200);
+            assertThat(inFlight.get(10, TimeUnit.SECONDS)).as("the request in flight").isEqualTo(200);
+        } finally {
+            gateway.destroyForcibly();
+        }
+        assertThat(jsonLines(out)).contains("\"event\":\"stopping\"").contains("\"event\":\"stopped\"");
+        // Helidon's own shutdown hook is off: the gateway's hook is the one stop.
+        assertThat(jsonLines(child.err())).doesNotContain("Shutdown requested by JVM shutting down");
+    }
+
+    /** Waits until the metrics of the management listener say that one request is in the pipeline. */
+    private static void awaitInFlight(int management) throws Exception {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (System.nanoTime() < until) {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress("127.0.0.1", management), 2000);
+                socket.setSoTimeout(5000);
+                socket.getOutputStream().write("GET /metrics HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                String metrics = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                if (metrics.lines().anyMatch("rpgapi_requests_in_flight 1"::equals)) {
+                    return;
+                }
+            }
+            Thread.sleep(5);
+        }
+        throw new AssertionError("the request was never seen in flight");
+    }
+
+    /** The lines of a stream of the gateway, every one of them checked to be one JSON object. */
+    private static String jsonLines(Path file) throws IOException {
+        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        assertThat(lines.stream().filter(line -> !Json.isObject(line)).toList()).as("lines of " + file.getFileName() + " that are not one JSON object").isEmpty();
+        return String.join("\n", lines);
     }
 
     private Path bundle(String version) {
@@ -128,8 +179,12 @@ class OneVoiceTest {
     private static void awaitLine(Path file, String text) throws Exception {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (System.nanoTime() < until) {
-            if (Files.exists(file) && Files.readString(file, StandardCharsets.UTF_8).contains(text)) {
-                return;
+            if (Files.exists(file)) {
+                String written = Files.readString(file, StandardCharsets.UTF_8);
+                // Whole lines only: a process ended from outside leaves a line it had not finished.
+                if (written.contains(text) && written.endsWith("\n")) {
+                    return;
+                }
             }
             Thread.sleep(100);
         }
