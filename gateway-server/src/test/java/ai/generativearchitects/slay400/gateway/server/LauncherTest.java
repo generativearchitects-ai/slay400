@@ -25,7 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
  * The launch scripts, {@code bin/slay400-gateway} and {@code bin/slay400-gateway.cmd} (gateway kickoff 10), as the rules of
  * the launcher of {@code slay400-core} ask: Java from {@code JAVA_HOME}, else from the {@code PATH}, version 21 or later or one
  * sentence and exit status 70 (as the {@code slay400} launcher, decision C283); arguments untouched; the exit status returned; symbolic links followed; {@code JAVA_OPTS} and
- * {@code SLAY400_GATEWAY_OPTS} passed to the JVM. Each test runs the script of this operating system over a distribution of
+ * {@code SLAY400_GATEWAY_OPTS} passed to the JVM, after the options that always apply. Each test runs the script of this operating system over a distribution of
  * its own, whose {@code Main} only echoes what it got.
  */
 class LauncherTest {
@@ -42,6 +42,7 @@ class LauncherTest {
                     out.println("home=" + System.getProperty("slay400.gateway.home"));
                     out.println("opt=" + System.getProperty("test.opt") + "," + System.getProperty("test.opt2"));
                     out.println("label=" + System.getProperty("test.label"));
+                    out.println("jvm=" + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
                     int exit = 0;
                     for (String arg : args) {
                         out.println("[" + arg + "]");
@@ -107,6 +108,7 @@ class LauncherTest {
         Map<String, String> env = builder.environment();
         env.remove("JAVA_OPTS");
         env.remove("SLAY400_GATEWAY_OPTS");
+        env.remove("SLAY400_GATEWAY_IMAGE_OPTS");
         env.put("JAVA_HOME", javaHome());
         environment.forEach((name, value) -> {
             if (value == null) {
@@ -167,6 +169,32 @@ class LauncherTest {
         Run run = run(Map.of("JAVA_OPTS", "-Dtest.opt=one", "SLAY400_GATEWAY_OPTS", "-Dtest.opt2=two"), "x");
         assertThat(run.status()).isZero();
         assertThat(run.out()).contains("opt=one,two");
+    }
+
+    /** The option that always applies is not lost when an operator sets either variable, and a later setting of it wins. */
+    @Test
+    void theJvmExitsOnOutOfMemoryWhateverTheVariablesAndALaterSettingWins() throws Exception {
+        for (Map<String, String> environment : List.of(Map.<String, String>of(), Map.of("JAVA_OPTS", "-Dtest.opt=one"),
+                Map.of("SLAY400_GATEWAY_OPTS", "-Dtest.opt2=two"))) {
+            assertThat(jvm(run(environment, "x"))).as(environment.toString()).contains("-XX:+ExitOnOutOfMemoryError");
+        }
+        String off = jvm(run(Map.of("JAVA_OPTS", "-XX:-ExitOnOutOfMemoryError"), "x"));
+        assertThat(off).contains("-XX:-ExitOnOutOfMemoryError");
+        assertThat(off.indexOf("-XX:-ExitOnOutOfMemoryError")).isGreaterThan(off.indexOf("-XX:+ExitOnOutOfMemoryError"));
+        Run later = run(Map.of("JAVA_OPTS", "-Dtest.opt=first", "SLAY400_GATEWAY_OPTS", "-Dtest.opt=later"), "x");
+        assertThat(later.out()).contains("opt=later,null");
+    }
+
+    /** The options of the image come before the operator's, so that the operator's win. The Windows script has no image. */
+    @Test
+    void theOptionsOfTheImageComeBeforeTheOperators() throws Exception {
+        assumeTrue(!WINDOWS, "the image runs the POSIX script");
+        Run run = run(Map.of("SLAY400_GATEWAY_IMAGE_OPTS", "-Dtest.opt=image -Dtest.opt2=image", "JAVA_OPTS", "-Dtest.opt=operator"), "x");
+        assertThat(run.out()).contains("opt=operator,image");
+    }
+
+    private static String jvm(Run run) {
+        return run.out().stream().filter(line -> line.startsWith("jvm=")).findFirst().orElseThrow();
     }
 
     // ---- JAVA_TOOL_OPTIONS and _JAVA_OPTIONS

@@ -170,4 +170,17 @@ docker logs "$NAME" 2>&1 | grep 'GWY028' >/dev/null || fail "no warning for a ve
 curl -fsS -o /dev/null "http://$API/acme/test/orders/1001/status" || fail "the mock does not answer with JTOpen mounted"
 docker stop --time 10 "$NAME" >/dev/null
 [ "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")" -eq 143 ] || fail "the second run did not stop with 143"
+docker rm "$NAME" >/dev/null
+echo "== Run 3: the operator's JVM options add to the image's own, read from the running process (kickoff 15)"
+docker run -d --name "$NAME" --read-only --tmpfs /tmp:rw,size=64m   -v "$WORK/etc:/etc/slay400:ro" -v "$WORK/bundles:/var/lib/slay400/bundles:ro" -p "$API:8080" -p "$MANAGEMENT:9090"   -e JAVA_OPTS=-Dci.java.opts=harmless -e SLAY400_GATEWAY_OPTS=-Dci.gateway.opts=harmless "$IMAGE" >/dev/null
+wait_ready
+# Java is process 1 (the launcher execs it), so its command line is what runs.
+COMMAND_LINE=$(docker exec "$NAME" cat /proc/1/cmdline | tr '\0' ' ')
+echo "$COMMAND_LINE"
+for option in -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp -Dci.java.opts=harmless -Dci.gateway.opts=harmless; do
+  echo " $COMMAND_LINE" | grep -F -- " $option " >/dev/null || fail "the running JVM does not have $option"
+done
+docker stop --time 10 "$NAME" >/dev/null
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$NAME")" -eq 143 ] || fail "the third run did not stop with 143"
+docker rm "$NAME" >/dev/null
 echo "Container test passed"

@@ -36,9 +36,11 @@ RUN groupadd --system --gid 10001 gateway \
 COPY gateway-server/target/dist/ /opt/${PRODUCT}/
 RUN chmod 0755 "/opt/${PRODUCT}/bin/slay400-gateway"
 
-# The folder for the operator's libraries (JTOpen), a mount; the options of the JVM.
+# The folder for the operator's libraries (JTOpen), a mount. The option of the JVM that the image needs: the launcher passes
+# it before JAVA_OPTS and SLAY400_GATEWAY_OPTS, which are the operator's and add to it (kickoff 15). The launcher passes
+# -XX:+ExitOnOutOfMemoryError itself, in the image and in the archives.
 ENV SLAY400_GATEWAY_EXT=/opt/${PRODUCT}/ext \
-    JAVA_OPTS="-XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp"
+    SLAY400_GATEWAY_IMAGE_OPTS="-Djava.io.tmpdir=/tmp"
 
 USER 10001:10001
 WORKDIR /opt/${PRODUCT}

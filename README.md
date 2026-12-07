@@ -26,7 +26,9 @@ slay400-gateway --version
 slay400-gateway help
 ```
 
-`check` opens no connection to an IBM i. `JAVA_OPTS` and `SLAY400_GATEWAY_OPTS` go to the JVM. Exit codes: 0, 1 when the
+`check` opens no connection to an IBM i. The launcher gives the JVM `-XX:+ExitOnOutOfMemoryError`, then `JAVA_OPTS`, then
+`SLAY400_GATEWAY_OPTS`: both add options, and of two settings of one option the later wins, so `-XX:-ExitOnOutOfMemoryError` in
+either turns that off. The container image adds `-Djava.io.tmpdir=/tmp` in the same way, before yours. Exit codes: 0, 1 when the
 start or the check finds an error, 2 for a usage error, 70 when no Java 21 or later is found, 143 after `SIGTERM`.
 
 Windows has no `SIGTERM`: Ctrl+C in the console stops the gateway in the same orderly way (the Java process exits with

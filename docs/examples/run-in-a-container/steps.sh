@@ -210,7 +210,12 @@ docker run --rm --memory 512m -e SLAY400_GATEWAY_OPTS='-XX:MaxRAMPercentage=50 -
   "generativearchitects/slay400:$SLAY400_VERSION" --version | grep -E ' (MaxHeapSize|ExitOnOutOfMemoryError) '
 # endregion
 
-# region: java-opts-replaced
+# region: java-opts
 docker run --rm --memory 512m -e JAVA_OPTS=-XX:MaxRAMPercentage=50 -e SLAY400_GATEWAY_OPTS=-XX:+PrintFlagsFinal \
+  "generativearchitects/slay400:$SLAY400_VERSION" --version | grep -E ' (MaxHeapSize|ExitOnOutOfMemoryError) '
+# endregion
+
+# region: java-opts-off
+docker run --rm --memory 512m -e JAVA_OPTS=-XX:-ExitOnOutOfMemoryError -e SLAY400_GATEWAY_OPTS=-XX:+PrintFlagsFinal \
   "generativearchitects/slay400:$SLAY400_VERSION" --version | grep -E ' (MaxHeapSize|ExitOnOutOfMemoryError) '
 # endregion
