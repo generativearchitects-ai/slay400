@@ -2,7 +2,8 @@
 rem slay400-gateway: starts the gateway of this distribution (gateway kickoff 10, decision 147).
 rem
 rem Java: %JAVA_HOME%\bin\java.exe when JAVA_HOME is set, otherwise java.exe from the PATH; version 21 or later, otherwise one
-rem sentence and exit status 70, the value of the slay400 launcher (decision C283), which the gateway uses for nothing else. %JAVA_OPTS% and %SLAY400_GATEWAY_OPTS%, when set, are passed to the JVM. Every argument is
+rem sentence and exit status 70, the value of the slay400 launcher (decision C283), which the gateway uses for nothing else. The JVM gets -XX:+ExitOnOutOfMemoryError, then %JAVA_OPTS% and
+rem %SLAY400_GATEWAY_OPTS%, when set: each adds, and of two settings of one option the later wins (kickoff 15). Every argument is
 rem passed on as given, and the exit status is the gateway's. A symbolic link to this script is followed. Nothing is written,
 rem no network is used.
 setlocal EnableExtensions DisableDelayedExpansion
@@ -41,7 +42,7 @@ set /a MAJORNUMBER=MAJOR+0 2>nul
 if "%MAJORNUMBER%"=="" set "MAJORNUMBER=0"
 if %MAJORNUMBER% LSS 21 goto oldjava
 
-"%JAVACMD%" %JAVA_OPTS% %SLAY400_GATEWAY_OPTS% "-Dslay400.gateway.home=%GATEWAY_HOME%" -cp "%GATEWAY_HOME%\lib\*" ai.generativearchitects.slay400.gateway.server.Main %*
+"%JAVACMD%" -XX:+ExitOnOutOfMemoryError %JAVA_OPTS% %SLAY400_GATEWAY_OPTS% "-Dslay400.gateway.home=%GATEWAY_HOME%" -cp "%GATEWAY_HOME%\lib\*" ai.generativearchitects.slay400.gateway.server.Main %*
 exit /b %ERRORLEVEL%
 
 :nojava

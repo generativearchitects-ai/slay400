@@ -236,6 +236,8 @@ class ErrorsReferenceTest {
             out.append("<!-- snippet: ").append(RESPONSES).append('/').append(c.id()).append(".http -->\n```http\n")
                     .append(Files.readString(DOCS.resolve(RESPONSES).resolve(c.id() + ".http")).stripTrailing()).append("\n```\n\n");
         }
+        // Not a response: the diagnostics of bundles whose routes are served twice (kickoff 15).
+        out.append("## Bundles the gateway refuses\n\n").append(note("refused-bundles"));
         return out.toString().stripTrailing() + "\n";
     }
 

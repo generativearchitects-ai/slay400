@@ -15,6 +15,8 @@ The gateway reads one configuration file, `config.yaml` in this documentation, w
 
 A value can be, or contain, a `${NAME}` placeholder: the gateway puts in the value of the environment variable `NAME` at start, and stops with GWY007 if it is not set. Credentials and the key password must be exactly one placeholder (GWY015): a value written in the file is refused.
 
+The options of the JVM are not in the configuration file. The launcher gives it `-XX:+ExitOnOutOfMemoryError`, then the environment variables `JAVA_OPTS` and `SLAY400_GATEWAY_OPTS`, which add to it; of two settings of one option the later wins.
+
 ## server
 
 The API listener serves the operations at `/<tenant>/<environment>/<route>` and the health checks `/health/live` and `/health/ready`, never `/metrics`. Earlier development builds named its address `server.host`; that key is now refused with GWY002 and a message that names `server.address`.

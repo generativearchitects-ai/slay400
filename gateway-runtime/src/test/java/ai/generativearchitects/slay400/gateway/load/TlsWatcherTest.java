@@ -96,7 +96,7 @@ class TlsWatcherTest {
     private TlsWatcher watcher(TestCertificates.Pair first) throws IOException {
         install(first, first);
         TlsMaterial material = TlsMaterial.load(settings, Instant.now()).material().orElseThrow();
-        TlsWatcher watcher = new TlsWatcher(settings, material, files, Instant::now, dir);
+        TlsWatcher watcher = new TlsWatcher(settings, material, files, Instant::now, dir.resolve("gateway.yaml"));
         watcher.onChange(taken::add);
         return watcher;
     }

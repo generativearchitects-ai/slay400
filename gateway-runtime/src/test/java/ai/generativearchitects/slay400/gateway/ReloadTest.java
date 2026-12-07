@@ -477,6 +477,23 @@ class ReloadTest {
     }
 
     @Test
+    void aSecondFileOfTheSameBundleIsRefusedAndSaidOnceWithItsCodeAsAField() {
+        Path folder = dir.resolve("bundles");
+        place(orders("1.0.0", "S"), folder.resolve("a-orders.rpgapi"));
+        Started started = started(config("./bundles"));
+        try (LogCapture log = new LogCapture("slay400.gateway")) {
+            place(orders("2.0.0", "H"), folder.resolve("b-orders.rpgapi"));
+            settle(started);
+            assertThat(status(started)).isEqualTo(SHIPPED);
+            assertThat(warnings(log)).singleElement().asString().contains("error GWY030: 2 files of tenant acme hold the bundle orders: "
+                    + "a-orders.rpgapi (version 1.0.0) and b-orders.rpgapi (version 2.0.0).").doesNotContain("GWY013");
+            assertThat(log.lines().get(0).json()).contains("\"code\":\"GWY030\",\"problemCount\":1,\"problemsByCode\":{\"GWY030\":1}")
+                    .doesNotContain("truncated");
+        }
+        started.close();
+    }
+
+    @Test
     void aBundleWhoseSchemaVersionIsTooNewIsRefused() throws IOException {
         Path tooNew = dir.resolve("too-new.rpgapi");
         rewriteManifest(items("1.0.0"), tooNew, manifest -> manifest.replaceFirst("\"bundleSchemaVersion\"\\s*:\\s*1", "\"bundleSchemaVersion\": 2"));

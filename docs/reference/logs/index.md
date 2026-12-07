@@ -72,7 +72,9 @@ One line per record, on standard error, the gateway's and Helidon's alike. This 
 | `tenant`, `environment` | The tenant and the environment the record is about | when the gateway knows them |
 | `operation` | The id of the operation | when the gateway knows it |
 | `correlationId` | As in the header `X-Correlation-Id` and the access line, so that one value finds the request and its records | for a record about a request |
-| `code` | The diagnostic code, such as GWY025 or VAL104 | when there is one |
+| `code` | The diagnostic code, such as GWY025 or VAL104; for a refused reload, when all its problems have one code | when there is one |
+| `problemCount` | How many diagnostics refused a reload, of the bundles or of the certificate | for a refused reload |
+| `problemsByCode` | The same by code, an object such as `{"GWY013":3,"GWY030":1}` | for a refused reload |
 | `exception` | The class and the message of an exception | with an exception |
 | `stack` | Its stack trace, causes included, as one string | with an exception |
 | `truncated` | `true` when the message, the exception or the stack was cut at its bound (4096, 1024 and 16384 characters) | when one was cut |
@@ -80,6 +82,17 @@ One line per record, on standard error, the gateway's and Helidon's alike. This 
 A record never breaks its line: line ends and other control characters inside a message or a stack are escaped. No record holds a value of a parameter, a body, a credential or key material. A text that came from the IBM i, such as the message of a failed call, has the host, user and libraries of its environment replaced by `<host>`, `<user>` and `<library>` before it is written.
 
 The gateway logs at `info` and above. Watch `error` and `warning`; `info` records tell what the gateway and Helidon did, such as the listeners they started.
+
+## A refused reload
+
+When new bundle files, or a new certificate and key, cannot be used, the gateway keeps what it has and writes one warning. Its message holds the diagnostics, each as a start prints it. This one was recorded from a run in which a second file of the bundle `sample` was added beside the first; its time is written as a fixed one:
+
+<!-- snippet: examples/reference/logs/refused-reload.json -->
+```json
+{"time":"2026-12-07T10:00:00.000Z","level":"warning","logger":"slay400.gateway","message":"The bundles changed but cannot be served; the running set stays.\ngateway.yaml:3:15: error GWY030: 2 files of tenant acme hold the bundle sample: sample-1.rpgapi (version 1) and sample-2.rpgapi (version 2). A tenant serves one version of a bundle: replace the file instead of adding one, as the tutorial \"Publish a new version\" shows\n1 error, 0 warnings, 0 notes\n","code":"GWY030","problemCount":1,"problemsByCode":{"GWY030":1}}
+```
+
+A message holds whole diagnostics only, as many as fit in 4096 characters. When they do not all fit, the message ends with one sentence that says how many are not shown and gives the command that shows all of them, such as `slay400-gateway check --config /etc/slay400/gateway.yaml`; the count of lines at the end is then left out, and `problemCount` and `problemsByCode` count them all.
 
 ## Diagnostics of a start or a check
 

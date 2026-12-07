@@ -12,7 +12,6 @@ import ai.generativearchitects.slay400.http.ReadLimits;
 import ai.generativearchitects.slay400.pcml.api.ApiOperation;
 import ai.generativearchitects.slay400.pcml.diagnostics.Diagnostic;
 import ai.generativearchitects.slay400.report.Report;
-import ai.generativearchitects.slay400.report.TextReport;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
@@ -175,8 +174,9 @@ public final class Reloader implements AutoCloseable {
         refused = now;
         refusedContent = content;
         gateway.metrics().reload(Metrics.ReloadOutcome.REFUSED);
-        LOG.log(System.Logger.Level.WARNING, "The bundles changed but cannot be served; the running set stays.\n"
-                + TextReport.render(new Report("reload", config.file().toAbsolutePath().getParent(), diagnostics)));
+        Refusal.Logged refusal = Refusal.of("The bundles changed but cannot be served; the running set stays.",
+                new Report("reload", config.file().toAbsolutePath().getParent(), diagnostics), config.file());
+        LOG.log(System.Logger.Level.WARNING, refusal.message(), refusal.fields());
     }
 
     private void event(String line) {

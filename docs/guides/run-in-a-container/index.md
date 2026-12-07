@@ -211,7 +211,7 @@ slay400-file "bundleVersion":"1.1.0"
 
 The container that mounts the folder serves the new file. The container that mounts the file still serves the old one: the rename put another file under that name on your machine, and the mount still shows the file it was given. When we overwrote a mounted single file in place, with `cp` onto it, the gateway did take it; but a file that is written in place can be read half written, so mount the folder and rename.
 
-Keep the file name of a bundle when you replace it. When we added the new version beside the old file under a second name, the gateway refused the set with GWY013, because both serve the same routes, and went on with the old one until the old file was removed. The tutorial [Publish a new version](/docs/tutorials/publish-a-new-version/) explains the switch.
+Keep the file name of a bundle when you replace it. When we added the new version beside the old file under a second name, the gateway refused the set with GWY030, because two files then hold the same bundle, and went on with the old one until the old file was removed. The tutorial [Publish a new version](/docs/tutorials/publish-a-new-version/) explains the switch.
 
 ## Health, metrics and logs
 
@@ -406,7 +406,7 @@ To serve the APIs over HTTPS, mount the certificate and its key, readable by the
 
 ## JVM options and memory
 
-The image sets `JAVA_OPTS` to `-XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp`. With a memory limit on the container, Java by default takes a quarter of the limit as its largest heap. This runs the gateway's `--version` with a limit of 512 MiB and prints two settings of the JVM:
+The gateway always runs with `-XX:+ExitOnOutOfMemoryError`, and the image adds `-Djava.io.tmpdir=/tmp`. `JAVA_OPTS` and `SLAY400_GATEWAY_OPTS` are yours: each adds options to these, and neither drops them. With a memory limit on the container, Java by default takes a quarter of the limit as its largest heap. This runs the gateway's `--version` with a limit of 512 MiB and prints two settings of the JVM:
 
 <!-- snippet: examples/run-in-a-container/steps.sh#memory -->
 ```sh
@@ -422,7 +422,7 @@ It prints:
    size_t MaxHeapSize                              = 134217728                                 {product} {ergonomic}
 ```
 
-To add options, such as a larger share of the limit for the heap, set `SLAY400_GATEWAY_OPTS`. The launcher gives it to Java after `JAVA_OPTS`:
+To add options, such as a larger share of the limit for the heap, set `SLAY400_GATEWAY_OPTS` or `JAVA_OPTS`. The launcher gives Java `JAVA_OPTS` first and `SLAY400_GATEWAY_OPTS` after it:
 
 <!-- snippet: examples/run-in-a-container/steps.sh#memory-more -->
 ```sh
@@ -438,9 +438,9 @@ It prints:
    size_t MaxHeapSize                              = 268435456                                 {product} {ergonomic}
 ```
 
-If you set `JAVA_OPTS` yourself, you replace the options of the image: Java no longer ends when it runs out of memory, unless you repeat that option:
+With `JAVA_OPTS` set, Java still ends when it runs out of memory:
 
-<!-- snippet: examples/run-in-a-container/steps.sh#java-opts-replaced -->
+<!-- snippet: examples/run-in-a-container/steps.sh#java-opts -->
 ```sh
 docker run --rm --memory 512m -e JAVA_OPTS=-XX:MaxRAMPercentage=50 -e SLAY400_GATEWAY_OPTS=-XX:+PrintFlagsFinal \
   "generativearchitects/slay400:$SLAY400_VERSION" --version | grep -E ' (MaxHeapSize|ExitOnOutOfMemoryError) '
@@ -448,10 +448,26 @@ docker run --rm --memory 512m -e JAVA_OPTS=-XX:MaxRAMPercentage=50 -e SLAY400_GA
 
 It prints:
 
-<!-- snippet: examples/run-in-a-container/expected/java-opts-replaced.out -->
+<!-- snippet: examples/run-in-a-container/expected/java-opts.out -->
 ```text
-     bool ExitOnOutOfMemoryError                   = false                                     {product} {default}
+     bool ExitOnOutOfMemoryError                   = true                                      {product} {command line}
    size_t MaxHeapSize                              = 268435456                                 {product} {ergonomic}
+```
+
+Of two settings of one option, the later wins. To run without that behaviour, say so:
+
+<!-- snippet: examples/run-in-a-container/steps.sh#java-opts-off -->
+```sh
+docker run --rm --memory 512m -e JAVA_OPTS=-XX:-ExitOnOutOfMemoryError -e SLAY400_GATEWAY_OPTS=-XX:+PrintFlagsFinal \
+  "generativearchitects/slay400:$SLAY400_VERSION" --version | grep -E ' (MaxHeapSize|ExitOnOutOfMemoryError) '
+```
+
+It prints:
+
+<!-- snippet: examples/run-in-a-container/expected/java-opts-off.out -->
+```text
+     bool ExitOnOutOfMemoryError                   = false                                     {product} {command line}
+   size_t MaxHeapSize                              = 134217728                                 {product} {ergonomic}
 ```
 
 What is written to the `tmpfs` counts against the memory limit of the container, so size the limit for the heap and the `tmpfs` together. When we ran the image with `--memory 128m --memory-swap 128m` and wrote 200 MiB into `/tmp`, the writing process was killed. With the mock and the `shop` bundle, the gateway started and answered a call under `--memory 64m`; measure with your own bundles and load.

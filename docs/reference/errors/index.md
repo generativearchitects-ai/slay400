@@ -200,3 +200,10 @@ X-Correlation-Id: example-program-timeout
 
 {"type":"https://slay400.dev/problems/program-timeout","title":"The program did not answer in time","status":504,"instance":"urn:slay400:request:example-program-timeout","tenant":"acme","environment":"test","correlationId":"example-program-timeout"}
 ```
+
+## Bundles the gateway refuses
+
+Not an answer to a request: a start, `check` or a reload refuses a set of bundles with a diagnostic, and no request sees it. At a reload the running set stays, and the warning in the log carries the diagnostics (see [Logs reference](/docs/reference/logs/)). Two of them are about routes that are served twice:
+
+- **GWY030**: two or more files of a tenant hold a bundle of the same name, and routes of theirs are the same. The message names the bundle, the files and their versions. A tenant serves one version of a bundle: replace the file under its name, as [Publish a new version](/docs/tutorials/publish-a-new-version/) shows, instead of adding one beside it.
+- **GWY013**: a method and route are served by operations of two different bundles. The message names the route, the operations, the bundles and their files. Change the route in one of the APIs, or take one bundle out of the tenant.

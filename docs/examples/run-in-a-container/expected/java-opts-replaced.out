@@ -1,2 +1,0 @@
-     bool ExitOnOutOfMemoryError                   = false                                     {product} {default}
-   size_t MaxHeapSize                              = 268435456                                 {product} {ergonomic}

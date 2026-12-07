@@ -13,7 +13,7 @@ import java.util.logging.LogRecord;
  * One JSON line per record of Java logging, the gateway's and Helidon's alike (kickoff 11, A2):
  *
  * <pre>{"time":"...Z","level":"warning","logger":"slay400.gateway","message":"...","tenant":"...","environment":"...","operation":"...",
- * "correlationId":"...","code":"GWY025","exception":"java.lang.IllegalStateException: ...","stack":"...","truncated":true}</pre>
+ * "correlationId":"...","code":"GWY025","problemCount":2,"problemsByCode":{"GWY013":2},"exception":"java.lang.IllegalStateException: ...","stack":"...","truncated":true}</pre>
  *
  * <p>{@code time} is UTC, ISO 8601, to the millisecond: always three digits after the second. {@code level} is {@code error} for {@code SEVERE}, {@code warning} for {@code WARNING}, and
  * {@code info} for everything below. The fields of {@link LogFields} come from a parameter of the record and are left out when
@@ -54,6 +54,18 @@ public final class JsonLogFormatter extends Formatter {
         field(out, "operation", fields.operation());
         field(out, "correlationId", fields.correlationId());
         field(out, "code", fields.code());
+        if (!fields.problems().isEmpty()) {
+            out.append(",\"problemCount\":").append(fields.problems().values().stream().mapToInt(Integer::intValue).sum());
+            out.append(",\"problemsByCode\":{");
+            String separator = "";
+            for (java.util.Map.Entry<String, Integer> problem : fields.problems().entrySet()) {
+                out.append(separator);
+                quote(out, problem.getKey());
+                out.append(':').append(problem.getValue().intValue());
+                separator = ",";
+            }
+            out.append('}');
+        }
         Throwable thrown = record.getThrown() != null ? record.getThrown() : fields.thrown().orElse(null);
         if (thrown != null) {
             out.append(",\"exception\":");
