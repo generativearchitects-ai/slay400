@@ -238,7 +238,21 @@ public final class OperatorLibraries {
         } catch (MalformedURLException e) {
             throw new IllegalStateException(e);
         }
-        return load(new URLClassLoader("slay400-backends", urls.toArray(new URL[0]), parent), found.jt400().get().file().getFileName().toString());
+        URLClassLoader loader = new URLClassLoader("slay400-backends", urls.toArray(new URL[0]), parent);
+        Loaded loaded = load(loader, found.jt400().get().file().getFileName().toString());
+        if (loaded.problem().isPresent()) {
+            // Nothing will be loaded through it: let go of the jars, which Windows would otherwise keep from being deleted.
+            close(loader);
+        }
+        return loaded;
+    }
+
+    private static void close(URLClassLoader loader) {
+        try {
+            loader.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** The backends of the loader; none, with the reason, when a class they need is missing, as from an incomplete jar. */

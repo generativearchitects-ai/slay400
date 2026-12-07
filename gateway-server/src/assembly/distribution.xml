@@ -17,6 +17,7 @@
       <outputDirectory>/</outputDirectory>
       <excludes>
         <exclude>bin/slay400-gateway</exclude>
+        <exclude>bom.json</exclude>
       </excludes>
       <fileMode>0644</fileMode>
       <directoryMode>0755</directoryMode>
@@ -28,6 +29,17 @@
         <include>bin/slay400-gateway</include>
       </includes>
       <fileMode>0755</fileMode>
+    </fileSet>
+    <!-- The bill of materials is written with the line ends of the system that builds: in the archives it has line feeds
+         whatever built them (decision 162). target/dist keeps the file as written. -->
+    <fileSet>
+      <directory>${project.build.directory}/dist</directory>
+      <outputDirectory>/</outputDirectory>
+      <includes>
+        <include>bom.json</include>
+      </includes>
+      <fileMode>0644</fileMode>
+      <lineEnding>unix</lineEnding>
     </fileSet>
   </fileSets>
 </assembly>

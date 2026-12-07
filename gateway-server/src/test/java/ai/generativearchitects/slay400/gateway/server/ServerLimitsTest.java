@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
+import java.util.concurrent.FutureTask;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -111,8 +112,12 @@ class ServerLimitsTest {
     }
 
     @Test
-    void aChunkedBodyThatNeverEndsIsAnsweredAndTheConnectionEndsSoonAfterTheServerLimit() throws IOException {
+    void aChunkedBodyThatNeverEndsIsAnsweredAndTheConnectionEndsSoonAfterTheServerLimit() throws Exception {
         try (ServerFixture server = new ServerFixture(dir); Socket socket = connect(server)) {
+            // The answer is read while the body is written: the server closes with bytes still unread, which resets the
+            // connection, and Windows then throws away whatever the client had received and not yet read.
+            FutureTask<Received> answer = new FutureTask<>(() -> receive(socket, 5000));
+            Thread.ofVirtual().start(answer);
             OutputStream out = socket.getOutputStream();
             out.write((ITEMS + "Transfer-Encoding: chunked\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
             byte[] chunk = ("1000\r\n" + " ".repeat(4096) + "\r\n").getBytes(StandardCharsets.ISO_8859_1);
@@ -127,7 +132,7 @@ class ServerLimitsTest {
             }
             // Socket buffers hold a few MiB on top of what the server read.
             assertThat(sent).isLessThan(16L * 1024 * 1024);
-            assertThat(receive(socket, 5000).text()).startsWith("HTTP/1.1 400 ");
+            assertThat(answer.get(30, TimeUnit.SECONDS).text()).startsWith("HTTP/1.1 400 ");
         }
     }
 
