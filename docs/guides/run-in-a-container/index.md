@@ -450,7 +450,8 @@ It prints:
 
 <!-- snippet: examples/run-in-a-container/expected/java-opts.out -->
 ```text
-x
+     bool ExitOnOutOfMemoryError                   = true                                      {product} {command line}
+   size_t MaxHeapSize                              = 268435456                                 {product} {ergonomic}
 ```
 
 Of two settings of one option, the later wins. To run without that behaviour, say so:
@@ -465,7 +466,8 @@ It prints:
 
 <!-- snippet: examples/run-in-a-container/expected/java-opts-off.out -->
 ```text
-x
+     bool ExitOnOutOfMemoryError                   = false                                     {product} {command line}
+   size_t MaxHeapSize                              = 134217728                                 {product} {ergonomic}
 ```
 
 What is written to the `tmpfs` counts against the memory limit of the container, so size the limit for the heap and the `tmpfs` together. When we ran the image with `--memory 128m --memory-swap 128m` and wrote 200 MiB into `/tmp`, the writing process was killed. With the mock and the `shop` bundle, the gateway started and answered a call under `--memory 64m`; measure with your own bundles and load.
