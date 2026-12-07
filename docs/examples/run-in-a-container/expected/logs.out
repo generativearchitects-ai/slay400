@@ -1,0 +1,5 @@
+"event":"started","address":"0.0.0.0","port":8080,"tenants":1,"environments":1,"operations":2,"ext":"/opt/slay400/ext","jt400":"none"}
+"tenant":"acme","environment":"test","operation":"ordstatus","method":"GET","route":"/orders/{orderNumber}/status","bundle":"shop","bundleVersion":"1.0.0","status":200
+"level":"info","logger":"io.helidon.common.features.HelidonFeatures"
+"level":"info","logger":"io.helidon.webserver.LoomServer"
+"level":"info","logger":"io.helidon.webserver.ServerListener"

@@ -1,0 +1,2 @@
+     bool ExitOnOutOfMemoryError                   = true                                      {product} {command line}
+   size_t MaxHeapSize                              = 134217728                                 {product} {ergonomic}
