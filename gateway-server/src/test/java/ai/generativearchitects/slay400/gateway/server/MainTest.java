@@ -110,4 +110,27 @@ class MainTest {
         assertThat(result[2]).isEqualTo(report);
         assertThat(start.diagnostics()).isNotEmpty();
     }
+
+    /** The same bundle in two files is one {@code GWY030} at {@code check} too (kickoff 15). */
+    @Test
+    void checkSaysThatTwoFilesHoldTheSameBundle() throws Exception {
+        ai.generativearchitects.slay400.gateway.Fixtures.bundle(dir, "shop");
+        java.nio.file.Files.copy(dir.resolve("shop-1.0.0.rpgapi"), dir.resolve("again.rpgapi"));
+        String[] result = check(ai.generativearchitects.slay400.gateway.Fixtures.SHOP_CONFIG.replace("./shop-1.0.0.rpgapi", "./shop-1.0.0.rpgapi\n      - ./again.rpgapi"));
+        assertThat(result[0]).isEqualTo("1");
+        assertThat(result[2]).contains("error GWY030: 2 files of tenant acme hold the bundle shop:").contains("1 error, 0 warnings").doesNotContain("GWY013");
+    }
+
+    /** What check prints is for a person and has no bound: every diagnostic is there, whole (decision 152, kickoff 15). */
+    @Test
+    void checkPrintsEveryDiagnosticWholeHoweverMany() {
+        String entries = java.util.stream.IntStream.range(0, 200).mapToObj(i -> "./missing-" + i + ".rpgapi").collect(java.util.stream.Collectors.joining("\n      - "));
+        String[] result = check(ai.generativearchitects.slay400.gateway.Fixtures.SHOP_CONFIG.replace("./shop-1.0.0.rpgapi", entries));
+        assertThat(result[0]).isEqualTo("1");
+        assertThat(result[2].length()).isGreaterThan(4096);
+        for (int i : new int[] {0, 100, 199}) {
+            assertThat(result[2]).contains("missing-" + i + ".rpgapi");
+        }
+        assertThat(result[2]).doesNotContain("not shown").contains("0 notes");
+    }
 }

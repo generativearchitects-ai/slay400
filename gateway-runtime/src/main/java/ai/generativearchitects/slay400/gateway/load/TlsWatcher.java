@@ -7,7 +7,6 @@ import ai.generativearchitects.slay400.gateway.tls.TlsMaterial;
 import ai.generativearchitects.slay400.pcml.diagnostics.Diagnostic;
 import ai.generativearchitects.slay400.pcml.diagnostics.Severity;
 import ai.generativearchitects.slay400.report.Report;
-import ai.generativearchitects.slay400.report.TextReport;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
@@ -37,7 +36,7 @@ public final class TlsWatcher {
     private final TlsSettings settings;
     private final BundleFiles files;
     private final Supplier<Instant> clock;
-    private final Path configFolder;
+    private final Path configFile;
     private volatile TlsMaterial current;
     private volatile Consumer<TlsMaterial> listener = material -> { };
 
@@ -48,12 +47,12 @@ public final class TlsWatcher {
     private String refusedContent;
     private String failure;
 
-    TlsWatcher(TlsSettings settings, TlsMaterial current, BundleFiles files, Supplier<Instant> clock, Path configFolder) throws IOException {
+    TlsWatcher(TlsSettings settings, TlsMaterial current, BundleFiles files, Supplier<Instant> clock, Path configFile) throws IOException {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.current = Objects.requireNonNull(current, "current");
         this.files = Objects.requireNonNull(files, "files");
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.configFolder = configFolder;
+        this.configFile = Objects.requireNonNull(configFile, "configFile");
         this.inUse = stamps();
         this.inUseContent = content();
         this.previous = inUse;
@@ -114,8 +113,9 @@ public final class TlsWatcher {
         if (result.material().isEmpty()) {
             refused = now;
             refusedContent = content;
-            LOG.log(System.Logger.Level.WARNING, "The TLS certificate and key changed but cannot be used; the listener keeps the pair in use.\n"
-                    + TextReport.render(new Report("reload", configFolder, result.diagnostics())));
+            Refusal.Logged refusal = Refusal.of("The TLS certificate and key changed but cannot be used; the listener keeps the pair in use.",
+                    new Report("reload", configFile.toAbsolutePath().getParent(), result.diagnostics()), configFile);
+            LOG.log(System.Logger.Level.WARNING, refusal.message(), refusal.fields());
             return;
         }
         TlsMaterial next = result.material().get();
