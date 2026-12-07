@@ -114,8 +114,9 @@ class StartTest {
     @Test
     void step4_theSameMethodAndRouteInTwoBundlesOfOneTenantIsRefused() throws IOException {
         Fixtures.bundle(dir, "shop");
-        Files.copy(dir.resolve("shop-1.0.0.rpgapi"), dir.resolve("copy-1.0.0.rpgapi"));
-        Path file = Fixtures.write(dir, "gateway.yaml", config("shop-1.0.0.rpgapi", "copy-1.0.0.rpgapi"));
+        TaskResult built = Fixtures.variant(dir, "other", "orderNumber", "orderNumber");
+        assertThat(built.hasError()).isFalse();
+        Path file = Fixtures.write(dir, "gateway.yaml", config("shop-1.0.0.rpgapi", "other-1.0.0.rpgapi"));
         StartResult result = GatewayLoader.load(file, n -> null, line -> { });
         assertThat(result.started()).isEmpty();
         assertThat(result.diagnostics()).extracting(Diagnostic::code).containsOnly("GWY013");

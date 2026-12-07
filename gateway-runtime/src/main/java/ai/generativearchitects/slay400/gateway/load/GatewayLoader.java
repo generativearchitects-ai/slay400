@@ -45,11 +45,14 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -65,8 +68,8 @@ import java.util.function.Function;
  *   <li>read every bundle ({@code GWY010} when a bundle gives nothing, and the diagnostics of the reader);</li>
  *   <li>for every operation, {@code OperationCodec.check} must be empty ({@code GWY011}) and every injected parameter must
  *       have a value in the environment's configuration that fits its field ({@code GWY012});</li>
- *   <li>one route table per tenant, where the same method and route twice is an error ({@code GWY013}); every mock must be
- *       valid ({@code GWY014});</li>
+ *   <li>one route table per tenant, where the same method and route twice is an error ({@code GWY013}, or {@code GWY030} when
+ *       it is between two files that hold a bundle of the same name); every mock must be valid ({@code GWY014});</li>
  *   <li>every environment's backend is available in this distribution ({@code GWY016}; {@code GWY026} for the {@code ibmi}
  *       backend without the JTOpen the operator supplies, {@link OperatorLibraries}) and can call every operation of its tenant
  *       ({@code GWY017});</li>
@@ -187,7 +190,7 @@ public final class GatewayLoader {
         Optional<TlsWatcher> watcher = Optional.empty();
         if (tls.isPresent()) {
             try {
-                watcher = Optional.of(new TlsWatcher(config.tls().get(), tls.get(), options.files(), Instant::now, config.file().toAbsolutePath().getParent()));
+                watcher = Optional.of(new TlsWatcher(config.tls().get(), tls.get(), options.files(), Instant::now, config.file().toAbsolutePath()));
             } catch (IOException e) {
                 backends.values().forEach(OpenBackend::close);
                 found.add(error("GWY022", "The TLS certificate or key file cannot be read (" + e.getClass().getSimpleName() + ")", config.tenants().get(0).at()));
@@ -281,6 +284,7 @@ public final class GatewayLoader {
         // Step 3: bundles, each read from its private copy; a file entry that names no file is read where it is, for the
         // reader's own diagnostic.
         List<Bundle> bundles = new ArrayList<>();
+        List<Loaded> loaded = new ArrayList<>();
         for (BundleListing.Listed listed : files) {
             if (snapshot.tooLarge(listed.path())) {
                 found.add(error("GWY021", "The bundle file " + listed.path().getFileName() + " is larger than " + snapshot.maxFileBytes()
@@ -292,6 +296,7 @@ public final class GatewayLoader {
             found.addAll(copy.isPresent() ? named(result.diagnostics(), copy.get(), listed.path()) : result.diagnostics());
             if (result.bundle().isPresent()) {
                 bundles.add(result.bundle().get());
+                loaded.add(new Loaded(result.bundle().get(), listed.path(), listed.entry().at()));
             } else if (result.diagnostics().stream().noneMatch(d -> d.severity() == Severity.ERROR)) {
                 found.add(error("GWY010", "The bundle could not be read", listed.entry().at()));
             }
@@ -333,15 +338,7 @@ public final class GatewayLoader {
             }
         }
         // Step 4: routes.
-        Map<String, ApiOperation> routes = new HashMap<>();
-        for (ApiOperation operation : allOperations) {
-            String key = operation.method() + " " + operation.route().replaceAll("\\{[^}]*}", "{}");
-            ApiOperation other = routes.putIfAbsent(key, operation);
-            if (other != null && other != operation) {
-                found.add(error("GWY013", "The route " + operation.method() + " " + operation.route() + " is served by two operations of tenant "
-                        + tenant.name() + ": " + other.id() + " and " + operation.id(), operation.source()));
-            }
-        }
+        routes(tenant.name(), loaded, found);
         List<EnvironmentDraft> environments = new ArrayList<>();
         Map<Backend, Boolean> checked = new EnumMap<>(Backend.class);
         for (EnvironmentConfig environment : tenant.environments()) {
@@ -374,6 +371,71 @@ public final class GatewayLoader {
         }
         ApiRepositoryModel model = new ApiRepositoryModel(bundles.get(0).model().defaults(), allOperations, allApis);
         return Optional.of(new TenantDraft(tenant.name(), RouteTable.of(model), compiled, allOperations, new MockCaller(mocks), environments, served));
+    }
+
+    /** A bundle read for a tenant, with the file it was read from and the entry of the configuration that names it. */
+    private record Loaded(Bundle bundle, Path file, SourceLocation at) {
+        String name() {
+            return bundle.manifest().name();
+        }
+    }
+
+    /**
+     * The same method and route twice in a tenant is an error. When it is between two files that hold a bundle of the same name,
+     * the cause is the second file, not the routes: one {@code GWY030} for each such name, and none of the conflicts between
+     * those files (kickoff 15). Any other conflict is {@code GWY013}, once for each route and pair of bundles. Two files of one
+     * name with no route in common are served, as before.
+     */
+    private static void routes(String tenant, List<Loaded> loaded, List<Diagnostic> found) {
+        Map<String, ApiOperation> routes = new HashMap<>();
+        Map<ApiOperation, Loaded> origin = new IdentityHashMap<>();
+        Set<String> twice = new LinkedHashSet<>();
+        Set<List<String>> reported = new HashSet<>();
+        for (Loaded bundle : loaded) {
+            for (ApiDefinition api : bundle.bundle().model().apis()) {
+                for (ApiOperation operation : api.operations()) {
+                    origin.put(operation, bundle);
+                    String key = operation.method() + " " + operation.route().replaceAll("\\{[^}]*}", "{}");
+                    ApiOperation other = routes.putIfAbsent(key, operation);
+                    if (other == null || other == operation) {
+                        continue;
+                    }
+                    Loaded first = origin.get(other);
+                    if (first != bundle && first.name().equals(bundle.name())) {
+                        twice.add(bundle.name());
+                    } else if (reported.add(List.of(key, first.name(), bundle.name()))) {
+                        found.add(error("GWY013", "The route " + operation.method() + " " + operation.route() + " is served by two operations of tenant "
+                                + tenant + ": " + other.id() + " of bundle " + first.name() + " (" + shown(first.file(), bundle.file()) + ") and "
+                                + operation.id() + " of bundle " + bundle.name() + " (" + shown(bundle.file(), first.file()) + ")", operation.source()));
+                    }
+                }
+            }
+        }
+        for (String name : twice) {
+            found.add(sameBundle(tenant, name, loaded.stream().filter(l -> l.name().equals(name)).toList()));
+        }
+    }
+
+    /** {@code GWY030}: the files of a tenant that hold the bundle of one name, with their versions, and what to do. */
+    private static Diagnostic sameBundle(String tenant, String name, List<Loaded> same) {
+        List<String> files = new ArrayList<>();
+        for (Loaded one : same) {
+            boolean ambiguous = same.stream().anyMatch(o -> !o.file().equals(one.file()) && o.file().getFileName().equals(one.file().getFileName()));
+            files.add((ambiguous ? one.file().toString() : one.file().getFileName().toString()) + " (version " + one.bundle().manifest().version() + ")");
+        }
+        SourceLocation at = same.get(same.size() - 1).at();
+        if (same.stream().map(Loaded::file).distinct().count() == 1) {
+            return error("GWY030", "The bundle " + name + " of tenant " + tenant + " is listed more than once: " + files.get(0)
+                    + " is named by " + same.size() + " entries of bundles. A tenant serves one version of a bundle: remove all but one of them", at);
+        }
+        String list = String.join(", ", files.subList(0, files.size() - 1)) + " and " + files.get(files.size() - 1);
+        return error("GWY030", same.size() + " files of tenant " + tenant + " hold the bundle " + name + ": " + list
+                + ". A tenant serves one version of a bundle: replace the file instead of adding one, as the tutorial \"Publish a new version\" shows", at);
+    }
+
+    /** The name of a file, or its whole path when the other file of the message has the same name in another folder. */
+    private static String shown(Path file, Path other) {
+        return !file.equals(other) && file.getFileName().equals(other.getFileName()) ? file.toString() : file.getFileName().toString();
     }
 
     /** The diagnostics of a private copy, naming the bundle file the copy was made from. */
