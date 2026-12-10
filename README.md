@@ -197,6 +197,8 @@ The same version as the workflow's, in a checkout of the tag, in one command (it
 Every pull request tries the whole release path with an invented tag of the snapshot's line (the `release-dry-run` job of
 the `build` workflow), without a login, an upload or a push.
 
+Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 The project was called glow400 until 2026-11-16.
 
 Licence: Business Source License 1.1 with an Additional Use Grant.
