@@ -29,10 +29,20 @@ jobs:
             21
           cache: maven
       - name: Build and test
+        if: runner.os != 'Windows'
         shell: bash
         env:
           SLAY400_TEST_JAVA17: ${{ env.JAVA_HOME_17_X64 || env.JAVA_HOME_17_ARM64 }}
         run: ./mvnw -B verify
+      # On Windows the wrapper is mvnw.cmd, the one a Windows user runs. The POSIX mvnw in Git Bash needs unzip: without it it
+      # fetches the .tar.gz of Maven and checks it against the SHA-256 of the .zip, which fails ("Failed to validate Maven
+      # distribution SHA-256"). The runner image of 2026-12-07 has no unzip in Git Bash; the one before it had.
+      - name: Build and test (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          SLAY400_TEST_JAVA17: ${{ env.JAVA_HOME_17_X64 || env.JAVA_HOME_17_ARM64 }}
+        run: mvnw.cmd -B verify
       - name: Line ends of the files in the archives
         shell: bash
         run: python3 ci/check_line_ends.py gateway-server/target/slay400-gateway-*.tar.gz gateway-server/target/slay400-gateway-*.zip
