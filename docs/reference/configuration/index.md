@@ -23,6 +23,8 @@ The API listener serves the operations at `/<tenant>/<environment>/<route>` and 
 
 With `server.tls`, a certificate or key that is missing, unreadable, not PEM, not matching each other, expired or not valid yet stops the start (GWY022 to GWY024); a certificate that expires within 30 days is a warning (GWY025). The two files are polled every `reload.intervalSeconds` and a new pair is used for new connections.
 
+With `server.openapi.enabled` left at its default, the API listener also publishes the descriptions of its APIs, at `/<tenant>/<environment>/openapi` (see [URLs and routes](/docs/reference/urls-and-routes/)). Set it to `false` to hide them: those addresses then answer 404 like any address that does not exist. The segment `openapi` stays reserved either way: a bundle with a route that begins with it is refused (GWY031).
+
 | Key | Type | Required | Default | Limits | A change takes effect | Meaning |
 |---|---|---|---|---|---|---|
 | `server` | section | no |  |  | at a restart | The API listener: it serves the operations and the health checks. |
@@ -32,6 +34,8 @@ With `server.tls`, a certificate or key that is missing, unreadable, not PEM, no
 | `server.tls.certificate` | file name | with server.tls |  | PEM: the certificate, then its chain | at a restart | The certificate of the API listener, relative to the configuration file. |
 | `server.tls.key` | file name | with server.tls |  | PEM, PKCS#8 | at a restart | The private key of the certificate, relative to the configuration file. |
 | `server.tls.keyPassword` | placeholder | for an encrypted key |  | a single ${NAME} | at a restart | The environment variable that holds the password of an encrypted key. |
+| `server.openapi` | section | no |  |  | at a restart | The descriptions of the APIs that the API listener publishes. |
+| `server.openapi.enabled` | true or false | no | `true` |  | at a restart | Whether the API listener serves /{tenant}/{environment}/openapi, the listing of the APIs, and the OpenAPI document of each. |
 
 ## management
 
@@ -94,6 +98,8 @@ server:
     certificate: tls/tls.crt
     key: tls/tls.key
     keyPassword: ${TLS_KEY_PASSWORD}
+  openapi:
+    enabled: true
 management:
   address: 127.0.0.1
   port: 9090

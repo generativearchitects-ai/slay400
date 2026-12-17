@@ -145,13 +145,16 @@ public final class Gateway {
         String correlationId = correlationId(request.headers());
         Trace trace = new Trace();
         RuntimeResponse response;
-        // The health checks are not requests of the API (decision 157): they keep their access line and are counted nowhere.
-        boolean counted = !isHealth(request.rawPath());
+        // The set is read once: what is counted and what is answered come from the same one.
+        ServedSet set = current;
+        // The health checks are not requests of the API (decision 157): they keep their access line and are counted nowhere. Nor
+        // are the descriptions of the APIs, which the gateway publishes about itself (kickoff 16).
+        boolean counted = !isHealth(request.rawPath()) && !isDescription(set, request.rawPath());
         if (counted) {
             metrics.enter();
         }
         try {
-            response = process(current, request, correlationId, trace);
+            response = process(set, request, correlationId, trace);
         } catch (ClientGoneException e) {
             // Nobody receives this answer; the access line still records the request.
             LOG.log(System.Logger.Level.INFO, "The client went away while its body was read", fields(trace, correlationId));
@@ -229,6 +232,21 @@ public final class Gateway {
         }
     }
 
+    /**
+     * Whether a request is for the descriptions of the APIs: its tenant and environment exist, the tenant publishes them, and the
+     * address after those begins with the reserved segment. Anything else, including these addresses while the switch is off, is
+     * an ordinary request.
+     */
+    static boolean isDescription(ServedSet set, String path) {
+        String[] parts = path.startsWith("/") ? path.substring(1).split("/", 3) : new String[0];
+        if (parts.length != 3) {
+            return false;
+        }
+        TenantRuntime tenant = set.tenants().get(parts[0]);
+        return tenant != null && tenant.descriptions().isPresent() && tenant.environments().containsKey(parts[1])
+                && ReservedSegments.isReservedAddress("/" + parts[2]);
+    }
+
     /** Whether a path is one of the health checks, which are answered on both listeners and counted nowhere. */
     static boolean isHealth(String path) {
         return path.equals("/health/live") || path.equals("/health/ready");
@@ -269,6 +287,10 @@ public final class Gateway {
         trace.tenant = tenant.name();
         trace.environment = environment.name();
         String rest = parts.length == 3 ? "/" + parts[2] : "";
+        if (ReservedSegments.isReservedAddress(rest)) {
+            // The gateway's own address, whatever the switch says and whatever a route with a placeholder could take for it.
+            return describe(tenant, rest, request, trace, correlationId);
+        }
         Optional<HttpMethod> method = parse(request.method());
         if (method.isEmpty()) {
             Set<HttpMethod> served = served(tenant, rest);
@@ -347,6 +369,48 @@ public final class Gateway {
         }
     }
 
+    /**
+     * {@code /{tenant}/{environment}/openapi}: the listing of the APIs and their documents, from the snapshot the routes come from.
+     * No backend is touched. An address that does not exist is 404 whatever the method; one that does, with another method than
+     * GET or HEAD, is 405; the switch off makes all of them 404.
+     */
+    private RuntimeResponse describe(TenantRuntime tenant, String rest, RuntimeRequest request, Trace trace, String correlationId) {
+        if (tenant.descriptions().isEmpty()) {
+            return problem(ProblemDetails.of(ProblemKind.NOT_FOUND, ""), trace, correlationId, Map.of());
+        }
+        TenantDescriptions descriptions = tenant.descriptions().get();
+        ApiDescriptions.Target target = ApiDescriptions.target(rest, descriptions);
+        if (target instanceof ApiDescriptions.UnknownTarget) {
+            return problem(ProblemDetails.of(ProblemKind.NOT_FOUND, ""), trace, correlationId, Map.of());
+        }
+        if (!request.method().equals("GET") && !request.method().equals("HEAD")) {
+            return problem(ProblemDetails.of(ProblemKind.METHOD_NOT_ALLOWED, ""), trace, correlationId, Map.of("Allow", ApiDescriptions.ALLOW));
+        }
+        String environment = trace.environment;
+        byte[] body;
+        String type;
+        String etag;
+        Map<String, String> extra = new LinkedHashMap<>();
+        if (target instanceof ApiDescriptions.DocumentTarget document) {
+            body = ApiDescriptions.document(tenant.name(), environment, document.api());
+            type = ApiDescriptions.DOCUMENT_TYPE;
+            etag = ApiDescriptions.etag(descriptions, tenant.name(), environment, "document:" + document.api().bundle() + "/" + document.api().name());
+        } else {
+            ApiDescriptions.Listing listing = ApiDescriptions.listing(tenant.name(), environment, descriptions);
+            boolean html = ApiDescriptions.negotiate(ApiDescriptions.header(request.headers(), "Accept")) == ApiDescriptions.Form.HTML;
+            body = html ? ApiDescriptions.html(listing) : ApiDescriptions.json(listing);
+            type = html ? ApiDescriptions.HTML_TYPE : ApiDescriptions.JSON_TYPE;
+            etag = ApiDescriptions.etag(descriptions, tenant.name(), environment, html ? "html" : "json");
+            extra.put("Vary", "Accept");
+        }
+        extra.put("ETag", etag);
+        extra.put("Cache-Control", "no-cache");
+        if (ApiDescriptions.notModified(ApiDescriptions.header(request.headers(), "If-None-Match"), etag)) {
+            return new RuntimeResponse(304, common(correlationId, extra), Optional.empty(), new byte[0]);
+        }
+        return new RuntimeResponse(200, common(correlationId, extra), Optional.of(type), body);
+    }
+
     private RuntimeResponse health(RuntimeRequest request, String correlationId) {
         if (!request.method().equals("GET")) {
             return new RuntimeResponse(405, common(correlationId, Map.of("Allow", "GET")), Optional.of(ProblemDetails.CONTENT_TYPE),
@@ -397,7 +461,7 @@ public final class Gateway {
     private static Map<String, String> common(String correlationId, Map<String, String> extra) {
         Map<String, String> headers = new LinkedHashMap<>(extra);
         headers.put("X-Content-Type-Options", "nosniff");
-        headers.put("Cache-Control", "no-store");
+        headers.putIfAbsent("Cache-Control", "no-store");
         headers.put(CORRELATION_HEADER, correlationId);
         return headers;
     }

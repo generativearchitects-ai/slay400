@@ -5,6 +5,7 @@ import ai.generativearchitects.slay400.pcml.api.ApiOperation;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * One tenant, ready to serve: one route table for all its bundles, its operations and its environments.
@@ -13,9 +14,11 @@ import java.util.Objects;
  * @param routes       the route table of the tenant
  * @param operations   every operation, by operation instance
  * @param environments the environments by name
+ * @param descriptions the APIs this tenant publishes the descriptions of, from the same bundles as the routes; empty when
+ *                     {@code server.openapi.enabled} is false (kickoff 16)
  */
 public record TenantRuntime(String name, RouteTable routes, Map<ApiOperation, CompiledOperation> operations,
-                            Map<String, EnvironmentRuntime> environments) {
+                            Map<String, EnvironmentRuntime> environments, Optional<TenantDescriptions> descriptions) {
 
     /** @throws NullPointerException if an argument is {@code null} */
     public TenantRuntime {
@@ -23,5 +26,11 @@ public record TenantRuntime(String name, RouteTable routes, Map<ApiOperation, Co
         Objects.requireNonNull(routes, "routes");
         operations = java.util.Collections.unmodifiableMap(new IdentityHashMap<>(operations));
         environments = Map.copyOf(environments);
+        Objects.requireNonNull(descriptions, "descriptions");
+    }
+
+    /** A tenant that publishes no descriptions of its APIs. */
+    public TenantRuntime(String name, RouteTable routes, Map<ApiOperation, CompiledOperation> operations, Map<String, EnvironmentRuntime> environments) {
+        this(name, routes, operations, environments, Optional.empty());
     }
 }

@@ -222,7 +222,11 @@ public final class HelidonServer {
         response.headers().forEach(res::header);
         response.contentType().ifPresent(type -> res.header(HeaderNames.CONTENT_TYPE.defaultCase(), type));
         byte[] body = response.body();
-        if (body.length == 0 || req.prologue().method().text().equals("HEAD")) {
+        if (req.prologue().method().text().equals("HEAD") && body.length > 0) {
+            // No body, and the length of the one a GET would send, as a HEAD answer says.
+            res.header(HeaderNames.CONTENT_LENGTH, String.valueOf(body.length));
+            res.send();
+        } else if (body.length == 0) {
             res.send();
         } else {
             res.send(body);

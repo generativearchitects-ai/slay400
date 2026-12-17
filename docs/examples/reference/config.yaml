@@ -6,6 +6,8 @@ server:
     certificate: tls/tls.crt
     key: tls/tls.key
     keyPassword: ${TLS_KEY_PASSWORD}
+  openapi:
+    enabled: true
 management:
   address: 127.0.0.1
   port: 9090

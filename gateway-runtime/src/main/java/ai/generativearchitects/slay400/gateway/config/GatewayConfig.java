@@ -16,9 +16,11 @@ import java.util.Optional;
  *                              file itself is read once, at start
  * @param tls     the certificate and key of the API listener, which then speaks HTTPS only; empty for plain HTTP
  * @param management the management listener (health and metrics)
+ * @param openapiEnabled whether the API listener publishes the listing of its APIs and their OpenAPI documents ({@code server.openapi.enabled},
+ *                       kickoff 16); true by default. Read at start, like the rest of the file
  */
 public record GatewayConfig(String address, int port, Optional<TlsSettings> tls, ManagementConfig management, List<TenantConfig> tenants, Path file,
-                            int reloadIntervalSeconds) {
+                            int reloadIntervalSeconds, boolean openapiEnabled) {
 
     /** The default bind address: listening on other addresses is a deliberate setting (decision 101). */
     public static final String DEFAULT_ADDRESS = "127.0.0.1";
@@ -43,6 +45,12 @@ public record GatewayConfig(String address, int port, Optional<TlsSettings> tls,
         if (reloadIntervalSeconds < 0 || reloadIntervalSeconds > MAX_RELOAD_INTERVAL_SECONDS) {
             throw new IllegalArgumentException("reloadIntervalSeconds must be 0 to " + MAX_RELOAD_INTERVAL_SECONDS);
         }
+    }
+
+    /** A configuration that publishes the descriptions of its APIs, as the default does. */
+    public GatewayConfig(String address, int port, Optional<TlsSettings> tls, ManagementConfig management, List<TenantConfig> tenants, Path file,
+                         int reloadIntervalSeconds) {
+        this(address, port, tls, management, tenants, file, reloadIntervalSeconds, true);
     }
 
     /** A configuration with plain HTTP, the default management listener and the default reload interval. */
