@@ -132,4 +132,37 @@ class ServedDocumentTest {
         assertThat(out.length).isEqualTo(bytes.length - "  - url: x\n".length() + "  - url: \"/acme/test\"\n".length());
         assertThat(new String(out, StandardCharsets.UTF_8)).startsWith("openapi: \"3.1.0\"\nservers:\n  - url: \"/acme/test\"\npaths:\n  \"/p0\":");
     }
+
+    private static final String BLOCK = "servers:\n  - url: \"/u\"\n";
+
+    @Test
+    void theKeyIsServersWithItsColonAndNothingElse() {
+        assertThat(served("a: 1\nservers:x: 2\npaths:\n", "/u")).isEqualTo("a: 1\nservers:x: 2\n" + BLOCK + "paths:\n");
+        assertThat(served("a: 1\nservers:\t\n  - url: old\npaths:\n", "/u")).isEqualTo("a: 1\n" + BLOCK + "paths:\n");
+        assertThat(served("a: 1\nservers: []\npaths:\n", "/u")).isEqualTo("a: 1\n" + BLOCK + "paths:\n");
+        assertThat(served("a: 1\nservers:", "/u")).isEqualTo("a: 1\n" + BLOCK);
+        assertThat(served("a: 1\nserver", "/u")).isEqualTo("a: 1\nserver\n" + BLOCK);
+    }
+
+    @Test
+    void theBlockEndsAtTheFirstLineThatIsNotPartOfIt() {
+        // A sequence may start at the first column, and a comment, a blank line and a break belong to the block.
+        assertThat(served("servers:\n- url: old\n# note\n\n- url: older\npaths:\n", "/u")).isEqualTo(BLOCK + "paths:\n");
+        assertThat(served("servers:\r\n-\r\n- url: old\r\npaths:\r\n", "/u")).isEqualTo(BLOCK.replace("\n", "\r\n") + "paths:\r\n");
+        assertThat(served("servers:\n  - url: old\n-", "/u")).isEqualTo(BLOCK);
+        assertThat(served("servers:\n  - url: old\n-\npaths:\n", "/u")).isEqualTo(BLOCK + "paths:\n");
+        // A dash that begins a word is a key, and ends the block.
+        assertThat(served("servers:\n  - url: old\n-x: 1\n", "/u")).isEqualTo(BLOCK + "-x: 1\n");
+        assertThat(served("servers:\n  - url: old\n\tindented: 1\nx: 1\n", "/u")).isEqualTo(BLOCK + "x: 1\n");
+    }
+
+    @Test
+    void aDocumentWithoutServersGetsTheBlockBeforePathsWhereverPathsIs() {
+        assertThat(served("openapi: x\npaths:", "/u")).isEqualTo("openapi: x\n" + BLOCK + "paths:");
+        assertThat(served("paths:\n  /a: {}\n", "/u")).isEqualTo(BLOCK + "paths:\n  /a: {}\n");
+        assertThat(served("openapi: x", "/u")).isEqualTo("openapi: x\n" + BLOCK);
+        assertThat(served("", "/u")).isEqualTo(BLOCK);
+        assertThat(served("\nopenapi: x\n", "/u")).isEqualTo("\nopenapi: x\n" + BLOCK);
+        assertThat(served("a: 1\npaths:x: 2\npaths:\n", "/u")).isEqualTo("a: 1\npaths:x: 2\n" + BLOCK + "paths:\n");
+    }
 }
