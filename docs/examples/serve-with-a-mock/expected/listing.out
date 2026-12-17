@@ -1,0 +1,26 @@
+{
+  "tenant": "acme",
+  "environment": "test",
+  "apis": [
+    {
+      "bundle": "shop",
+      "bundleVersion": "1.0.0",
+      "name": "itemqty",
+      "title": "itemqty",
+      "document": "/acme/test/openapi/shop/itemqty.yaml",
+      "operations": [
+        {"method": "POST", "path": "/acme/test/items/{sku}/quantity", "summary": "Sets the quantity of an item in a warehouse"}
+      ]
+    },
+    {
+      "bundle": "shop",
+      "bundleVersion": "1.0.0",
+      "name": "ordstatus",
+      "title": "ordstatus",
+      "document": "/acme/test/openapi/shop/ordstatus.yaml",
+      "operations": [
+        {"method": "GET", "path": "/acme/test/orders/{orderNumber}/status", "summary": "Returns the status of a purchase order"}
+      ]
+    }
+  ]
+}

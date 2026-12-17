@@ -475,6 +475,7 @@ What is written to the `tmpfs` counts against the memory limit of the container,
 ## Where to look next
 
 - [Serve with a mock](/docs/get-started/serve-with-a-mock/): the same steps without a container.
+- [Show your APIs to developers](/docs/guides/api-descriptions/): the gateway in the container also answers at `/acme/test/openapi` on port 8080, with the APIs it serves.
 - References: [configuration](/docs/reference/configuration/), [URLs and routes](/docs/reference/urls-and-routes/), [errors](/docs/reference/errors/), [logs](/docs/reference/logs/).
 
 To clean up, delete the folders `etc`, `bundles`, `build`, `ext` and `ibmi-bundles` and the files `exit-code.txt` and `ibmi.env`.
