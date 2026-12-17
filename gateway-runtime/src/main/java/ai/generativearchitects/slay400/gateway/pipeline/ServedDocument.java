@@ -52,7 +52,7 @@ public final class ServedDocument {
             } else if (start >= 0 && end < 0 && line > start && endsBlock(document, line)) {
                 end = line;
             }
-            if (pathsAt < 0 && startsWith(document, line, "paths:")) {
+            if (pathsAt < 0 && startsWith(document, line, "paths:") && keyEnds(document, line + "paths:".length())) {
                 pathsAt = line;
             }
             line = next;
