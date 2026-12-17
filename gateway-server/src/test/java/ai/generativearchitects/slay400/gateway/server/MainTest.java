@@ -121,6 +121,19 @@ class MainTest {
         assertThat(result[2]).contains("error GWY030: 2 files of tenant acme hold the bundle shop:").contains("1 error, 0 warnings").doesNotContain("GWY013");
     }
 
+    /** A route that begins with the segment the gateway keeps for itself is refused at {@code check} too (kickoff 16). */
+    @Test
+    void checkRefusesARouteThatBeginsWithOpenapi() {
+        var result = ai.generativearchitects.slay400.gateway.Fixtures.variant(dir, "reserved", "route: /orders/{orderNumber}/status",
+                "route: /openapi/orders/{orderNumber}/status");
+        assertThat(result.hasError()).isFalse();
+        String[] checked = check(ai.generativearchitects.slay400.gateway.Fixtures.SHOP_CONFIG.replace("./shop-1.0.0.rpgapi", "./reserved-1.0.0.rpgapi"));
+        assertThat(checked[0]).isEqualTo("1");
+        assertThat(checked[1].trim()).isEqualTo("slay400-gateway check: gateway.yaml cannot be served");
+        assertThat(checked[2]).contains("error GWY031: The operation ordstatus of bundle reserved (reserved-1.0.0.rpgapi) has the route GET /openapi/orders/{orderNumber}/status")
+                .contains("1 error, 0 warnings");
+    }
+
     /** What check prints is for a person and has no bound: every diagnostic is there, whole (decision 152, kickoff 15). */
     @Test
     void checkPrintsEveryDiagnosticWholeHoweverMany() {

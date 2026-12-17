@@ -477,6 +477,12 @@ class ReloadTest {
     }
 
     @Test
+    void aRouteThatBeginsWithOpenapiIsRefusedAtAReload() {
+        refused(build("reserved", "1.0.0", List.of("ORDSTATUS"), "apis/ITEMQTY/api.yaml", "route: /items/{sku}/quantity", "route: /openapi/items/{sku}/quantity"),
+                "GWY031");
+    }
+
+    @Test
     void aSecondFileOfTheSameBundleIsRefusedAndSaidOnceWithItsCodeAsAField() {
         Path folder = dir.resolve("bundles");
         place(orders("1.0.0", "S"), folder.resolve("a-orders.rpgapi"));

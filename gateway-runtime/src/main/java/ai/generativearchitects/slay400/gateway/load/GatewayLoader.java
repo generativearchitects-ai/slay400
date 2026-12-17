@@ -17,6 +17,7 @@ import ai.generativearchitects.slay400.gateway.config.TenantConfig;
 import ai.generativearchitects.slay400.gateway.pipeline.CompiledOperation;
 import ai.generativearchitects.slay400.gateway.pipeline.EnvironmentRuntime;
 import ai.generativearchitects.slay400.gateway.pipeline.Gateway;
+import ai.generativearchitects.slay400.gateway.pipeline.ReservedSegments;
 import ai.generativearchitects.slay400.gateway.pipeline.ServedSet;
 import ai.generativearchitects.slay400.gateway.pipeline.TenantRuntime;
 import ai.generativearchitects.slay400.http.HttpBinding;
@@ -69,7 +70,8 @@ import java.util.function.Function;
  *   <li>for every operation, {@code OperationCodec.check} must be empty ({@code GWY011}) and every injected parameter must
  *       have a value in the environment's configuration that fits its field ({@code GWY012});</li>
  *   <li>one route table per tenant, where the same method and route twice is an error ({@code GWY013}, or {@code GWY030} when
- *       it is between two files that hold a bundle of the same name); every mock must be valid ({@code GWY014});</li>
+ *       it is between two files that hold a bundle of the same name); no route may begin with the segment the gateway keeps
+ *       for itself, {@code openapi} ({@code GWY031}, {@link ReservedSegments}); every mock must be valid ({@code GWY014});</li>
  *   <li>every environment's backend is available in this distribution ({@code GWY016}; {@code GWY026} for the {@code ibmi}
  *       backend without the JTOpen the operator supplies, {@link OperatorLibraries}) and can call every operation of its tenant
  *       ({@code GWY017});</li>
@@ -395,6 +397,14 @@ public final class GatewayLoader {
             for (ApiDefinition api : bundle.bundle().model().apis()) {
                 for (ApiOperation operation : api.operations()) {
                     origin.put(operation, bundle);
+                    if (ReservedSegments.beginsWithReserved(operation.route())) {
+                        // Said once, for the operation; the conflicts it could cause with another bundle are not said as well.
+                        found.add(error("GWY031", "The operation " + operation.id() + " of bundle " + bundle.name() + " (" + bundle.file().getFileName()
+                                + ") has the route " + operation.method() + " " + operation.route() + ", which begins with the segment "
+                                + ReservedSegments.OPENAPI + ": the gateway keeps this address for itself, for the descriptions of its APIs. "
+                                + "Change the route in the overlay of the API and pack the bundle again", operation.source()));
+                        continue;
+                    }
                     String key = operation.method() + " " + operation.route().replaceAll("\\{[^}]*}", "{}");
                     ApiOperation other = routes.putIfAbsent(key, operation);
                     if (other == null || other == operation) {
