@@ -56,6 +56,14 @@ curl -s -X POST 'http://127.0.0.1:8080/acme/test/items/ABC12345/quantity?warehou
 grep -o '"tenant".*"status":[0-9]*' gateway.log
 # endregion
 
+# region: listing
+curl -s http://127.0.0.1:8080/acme/test/openapi
+# endregion
+
+# region: listing-access
+grep -o '"tenant".*"status":[0-9]*' gateway.log | tail -n 1
+# endregion
+
 # region: stop
 kill $!
 # endregion
