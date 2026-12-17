@@ -196,6 +196,63 @@ It prints:
 
 Each line also has `time`, `durationMs` and `correlationId`, which change at every call; the [logs reference](/docs/reference/logs/) explains every field.
 
+## Ask the gateway what it serves
+
+The gateway describes its own APIs. This asks for the listing of the tenant `acme` and the environment `test`:
+
+<!-- snippet: examples/serve-with-a-mock/steps.sh#listing -->
+```sh
+curl -s http://127.0.0.1:8080/acme/test/openapi
+```
+
+It prints:
+
+<!-- snippet: examples/serve-with-a-mock/expected/listing.out -->
+```text
+{
+  "tenant": "acme",
+  "environment": "test",
+  "apis": [
+    {
+      "bundle": "shop",
+      "bundleVersion": "1.0.0",
+      "name": "itemqty",
+      "title": "itemqty",
+      "document": "/acme/test/openapi/shop/itemqty.yaml",
+      "operations": [
+        {"method": "POST", "path": "/acme/test/items/{sku}/quantity", "summary": "Sets the quantity of an item in a warehouse"}
+      ]
+    },
+    {
+      "bundle": "shop",
+      "bundleVersion": "1.0.0",
+      "name": "ordstatus",
+      "title": "ordstatus",
+      "document": "/acme/test/openapi/shop/ordstatus.yaml",
+      "operations": [
+        {"method": "GET", "path": "/acme/test/orders/{orderNumber}/status", "summary": "Returns the status of a purchase order"}
+      ]
+    }
+  ]
+}
+```
+
+Each API has the address of its OpenAPI document. The call is one more line in the log, without an operation, because it is not a call of one:
+
+<!-- snippet: examples/serve-with-a-mock/steps.sh#listing-access -->
+```sh
+grep -o '"tenant".*"status":[0-9]*' gateway.log | tail -n 1
+```
+
+It prints:
+
+<!-- snippet: examples/serve-with-a-mock/expected/listing-access.out -->
+```text
+"tenant":"acme","environment":"test","method":"GET","status":200
+```
+
+[Show your APIs to developers](/docs/guides/api-descriptions/) says what to do with these addresses.
+
 ## Stop the gateway
 
 This stops the gateway you started in the background:
