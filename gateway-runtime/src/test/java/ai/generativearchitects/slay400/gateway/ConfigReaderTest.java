@@ -45,6 +45,32 @@ class ConfigReaderTest {
     }
 
     @Test
+    void theDescriptionsOfTheApisArePublishedByDefaultAndTheSwitchIsReadAsTrueOrFalse() {
+        assertThat(read(minimal("")).config().orElseThrow().openapiEnabled()).isTrue();
+        assertThat(read(minimal("server:\n  port: 8081\n")).config().orElseThrow().openapiEnabled()).isTrue();
+        assertThat(read(minimal("server:\n  openapi:\n    enabled: true\n")).config().orElseThrow().openapiEnabled()).isTrue();
+        assertThat(read(minimal("server:\n  openapi:\n    enabled: false\n")).config().orElseThrow().openapiEnabled()).isFalse();
+        assertThat(read(minimal("server:\n  openapi: { enabled: false }\n  port: 8081\n")).config().orElseThrow().openapiEnabled()).isFalse();
+    }
+
+    @Test
+    void theSwitchTakesOnlyTrueOrFalseAndItsSectionOnlyTheSwitch() {
+        for (String wrong : new String[] {"yes", "\"false \"", "0", "off", "maybe"}) {
+            ConfigResult result = read(minimal("server:\n  openapi:\n    enabled: " + wrong + "\n"));
+            assertThat(result.config()).as(wrong).isEmpty();
+            assertThat(result.diagnostics()).as(wrong).singleElement().satisfies(d -> {
+                assertThat(d.code()).isEqualTo("GWY006");
+                assertThat(d.message()).isEqualTo("server.openapi.enabled must be true or false");
+                assertThat(d.location().line()).isEqualTo(3);
+            });
+        }
+        assertThat(codes(read(minimal("server:\n  openapi:\n    enabled: true\n    viewer: swagger\n")))).isEqualTo("GWY002");
+        assertThat(codes(read(minimal("server:\n  openapi: true\n")))).isEqualTo("GWY003");
+        assertThat(codes(read(minimal("server:\n  openapi:\n")))).isEqualTo("GWY004");
+        assertThat(codes(read(minimal("server:\n  openapi:\n    enabled: true\n    enabled: false\n")))).isEqualTo("GWY009");
+    }
+
+    @Test
     void readsAValidFileWithDefaults() {
         GatewayConfig config = read(minimal("")).config().orElseThrow();
         assertThat(config.address()).isEqualTo("127.0.0.1");

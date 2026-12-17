@@ -19,6 +19,20 @@ public final class ReservedSegments {
     }
 
     /**
+     * Whether an address, after the tenant and the environment, begins with the segment {@value #OPENAPI} once the percent escapes
+     * of that segment are decoded, as the route table decodes it. That address is the gateway's own, whatever a route with a
+     * placeholder as first segment could take for it.
+     *
+     * @param rest the address after the tenant and the environment, starting with {@code /}
+     */
+    public static boolean isReservedAddress(String rest) {
+        Objects.requireNonNull(rest, "rest");
+        String path = rest.startsWith("/") ? rest.substring(1) : rest;
+        int end = path.indexOf('/');
+        return ApiDescriptions.decode(end < 0 ? path : path.substring(0, end)).filter(OPENAPI::equals).isPresent();
+    }
+
+    /**
      * Whether a route begins with the literal segment {@value #OPENAPI}, as a whole segment and in that letter case, which is how
      * the gateway matches routes: {@code /openapi}, {@code /openapi/x}, not {@code /openapi.json}, {@code /Openapi} or {@code /x/openapi}.
      *

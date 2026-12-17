@@ -14,10 +14,13 @@ import ai.generativearchitects.slay400.gateway.config.ConfigResult;
 import ai.generativearchitects.slay400.gateway.config.EnvironmentConfig;
 import ai.generativearchitects.slay400.gateway.config.GatewayConfig;
 import ai.generativearchitects.slay400.gateway.config.TenantConfig;
+import ai.generativearchitects.slay400.gateway.pipeline.ApiDescription;
 import ai.generativearchitects.slay400.gateway.pipeline.CompiledOperation;
 import ai.generativearchitects.slay400.gateway.pipeline.EnvironmentRuntime;
 import ai.generativearchitects.slay400.gateway.pipeline.Gateway;
 import ai.generativearchitects.slay400.gateway.pipeline.ReservedSegments;
+import ai.generativearchitects.slay400.gateway.pipeline.ServedDocument;
+import ai.generativearchitects.slay400.gateway.pipeline.TenantDescriptions;
 import ai.generativearchitects.slay400.gateway.pipeline.ServedSet;
 import ai.generativearchitects.slay400.gateway.pipeline.TenantRuntime;
 import ai.generativearchitects.slay400.http.HttpBinding;
@@ -238,7 +241,7 @@ public final class GatewayLoader {
                 found.add(error("GWY020", "The tenant " + tenant.name() + " has no bundle file left; a tenant serves at least one bundle", tenant.at()));
                 continue;
             }
-            tenant(tenant, files, snapshot, limits, providers, unavailable, found).ifPresent(drafts::add);
+            tenant(tenant, files, snapshot, limits, providers, unavailable, config.openapiEnabled(), found).ifPresent(drafts::add);
         }
         return new Compiled(List.copyOf(drafts), List.copyOf(found));
     }
@@ -256,7 +259,7 @@ public final class GatewayLoader {
                 runtimes.put(environmentConfig.name(), new EnvironmentRuntime(environmentConfig.name(), environmentConfig.backend().name().toLowerCase(java.util.Locale.ROOT),
                         caller, environmentDraft.injected()));
             }
-            tenants.put(draft.name(), new TenantRuntime(draft.name(), draft.routes(), draft.compiled(), runtimes));
+            tenants.put(draft.name(), new TenantRuntime(draft.name(), draft.routes(), draft.compiled(), runtimes, draft.descriptions()));
             bundles.addAll(draft.bundles());
         }
         return new ServedSet(tenants, bundles);
@@ -268,7 +271,8 @@ public final class GatewayLoader {
 
     /** A tenant that passed the checks, before its backends are opened. */
     record TenantDraft(String name, RouteTable routes, Map<ApiOperation, CompiledOperation> compiled, List<ApiOperation> operations,
-                       ProgramCaller mock, List<EnvironmentDraft> environments, List<ServedSet.Bundle> bundles) {
+                       ProgramCaller mock, List<EnvironmentDraft> environments, List<ServedSet.Bundle> bundles,
+                       Optional<TenantDescriptions> descriptions) {
     }
 
     /** An environment that passed the checks, with the values it injects. */
@@ -281,7 +285,7 @@ public final class GatewayLoader {
 
     private static Optional<TenantDraft> tenant(TenantConfig tenant, List<BundleListing.Listed> files, BundleSnapshot snapshot, ReadLimits limits,
                                                 Map<Backend, BackendProvider> providers, Map<Backend, StartOptions.Unavailable> unavailable,
-                                                List<Diagnostic> found) {
+                                                boolean describe, List<Diagnostic> found) {
         int errorsBefore = errors(found);
         // Step 3: bundles, each read from its private copy; a file entry that names no file is read where it is, for the
         // reader's own diagnostic.
@@ -372,7 +376,23 @@ public final class GatewayLoader {
             return Optional.empty();
         }
         ApiRepositoryModel model = new ApiRepositoryModel(bundles.get(0).model().defaults(), allOperations, allApis);
-        return Optional.of(new TenantDraft(tenant.name(), RouteTable.of(model), compiled, allOperations, new MockCaller(mocks), environments, served));
+        Optional<TenantDescriptions> descriptions = describe ? Optional.of(describe(bundles)) : Optional.empty();
+        return Optional.of(new TenantDraft(tenant.name(), RouteTable.of(model), compiled, allOperations, new MockCaller(mocks), environments, served,
+                descriptions));
+    }
+
+    /** What the listing and the documents say, from the bundles the routes were made from: the same snapshot (kickoff 16). */
+    private static TenantDescriptions describe(List<Bundle> bundles) {
+        List<ApiDescription> apis = new ArrayList<>();
+        for (Bundle bundle : bundles) {
+            for (ApiDefinition api : bundle.model().apis()) {
+                List<ApiDescription.Operation> operations = api.operations().stream()
+                        .map(o -> new ApiDescription.Operation(o.method().name(), o.route(), o.summary())).toList();
+                Optional<ServedDocument> document = bundle.file("openapi/" + api.name() + ".yaml").map(ServedDocument::of);
+                apis.add(new ApiDescription(bundle.manifest().name(), bundle.manifest().version(), api.name(), api.title(), operations, document));
+            }
+        }
+        return TenantDescriptions.of(apis);
     }
 
     /** A bundle read for a tenant, with the file it was read from and the entry of the configuration that names it. */
