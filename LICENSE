@@ -30,15 +30,32 @@ Additional Use Grant: You may make production use of the Licensed Work, provided
                       (1) offering the Licensed Work to third parties as a
                           hosted or managed service;
                       (2) making the Licensed Work part of a product or
-                          solution supplied to third parties for a fee;
+                          solution that is supplied to third parties for a
+                          fee or as part of a commercial offering;
                       (3) installing or operating the Licensed Work for a
                           third party for a fee, unless that third party is
                           itself an Eligible User or holds a commercial
-                          licence from the Licensor.
+                          licence from the Licensor;
+                      (4) using the Licensed Work to provide a software
+                          product, an online service or a data service that
+                          You offer to third parties for a fee, including
+                          charging for access to the APIs served by the
+                          Licensed Work;
+                      (5) supplying or offering the Licensed Work, or a work
+                          derived from it, to third parties under a name or
+                          brand other than the one under which the Licensor
+                          publishes it.
 
-                      Using the APIs served by the Licensed Work in Your own
-                      business, including making them available to Your own
-                      customers, partners and systems, is not a Resale.
+                      This Additional Use Grant does not extend to a copy
+                      of the Licensed Work, or of a work derived from it,
+                      that was supplied as described in (5).
+
+                      Using the APIs served by the Licensed Work to run
+                      Your own business is not a Resale: in Your internal
+                      systems, in selling Your own goods and services
+                      other than those described in (4), and in exchanging
+                      data with Your customers, suppliers and partners
+                      without charging for it.
 Change Date:          Two years from the date the Licensed Work is published.
 Change License:       Apache License, Version 2.0
 
