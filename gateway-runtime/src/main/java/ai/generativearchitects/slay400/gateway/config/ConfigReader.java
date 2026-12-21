@@ -175,6 +175,24 @@ public final class ConfigReader {
         return true;
     }
 
+    /** The section {@code server.openapi}: only {@code enabled}, true or false. */
+    private boolean openapi(Node node) {
+        boolean enabled = true;
+        Optional<Map<String, Node>> entries = entries(node, ConfigurationKeys.children("server.openapi"), "The section server.openapi");
+        Node enabledNode = entries.map(e -> e.get("enabled")).orElse(null);
+        if (enabledNode != null) {
+            Optional<String> value = text(enabledNode, "server.openapi.enabled");
+            if (value.isPresent()) {
+                if (value.get().equals("true") || value.get().equals("false")) {
+                    enabled = Boolean.parseBoolean(value.get());
+                } else {
+                    error("GWY006", "server.openapi.enabled must be true or false", at(enabledNode));
+                }
+            }
+        }
+        return enabled;
+    }
+
     private Optional<GatewayConfig> top(Node root) {
         Optional<Map<String, Node>> entries = entries(root, ConfigurationKeys.children(""), "The configuration");
         if (entries.isEmpty()) {
@@ -183,6 +201,7 @@ public final class ConfigReader {
         String address = GatewayConfig.DEFAULT_ADDRESS;
         int port = GatewayConfig.DEFAULT_PORT;
         Optional<TlsSettings> tls = Optional.empty();
+        boolean openapi = true;
         Node server = entries.get().get("server");
         if (server != null) {
             Optional<Map<String, Node>> settings = entries(server, SERVER_KEYS, "The section server");
@@ -198,6 +217,10 @@ public final class ConfigReader {
                 Node tlsNode = settings.get().get("tls");
                 if (tlsNode != null) {
                     tls = tls(tlsNode);
+                }
+                Node openapiNode = settings.get().get("openapi");
+                if (openapiNode != null) {
+                    openapi = openapi(openapiNode);
                 }
             }
         }
@@ -236,7 +259,7 @@ public final class ConfigReader {
         if (!problems.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new GatewayConfig(address, port, tls, management, tenants, file, reloadInterval));
+        return Optional.of(new GatewayConfig(address, port, tls, management, tenants, file, reloadInterval, openapi));
     }
 
     /** A listen address: any text without white space; empty when the key is absent or the value is refused. */
