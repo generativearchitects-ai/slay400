@@ -16,7 +16,7 @@ slay400 bundle --name shop --version 1.0.0 --out build/shop-1.0.0.rpgapi
 # endregion
 
 # region: version
-export SLAY400_VERSION=0.1.0-alpha.1
+export SLAY400_VERSION=0.1.0-alpha.3
 # endregion
 
 # region: config
