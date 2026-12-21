@@ -16,6 +16,8 @@ Every address the gateway serves, and how it matches a request with an operation
 | Address | What |
 |---|---|
 | `/<tenant>/<environment>/<route>` | An operation: the tenant and the environment of the configuration, then the route of the operation's `api.yaml` |
+| `/<tenant>/<environment>/openapi` | The listing of the APIs the tenant serves in that environment: JSON for a program, a plain page for a person (see [the descriptions](#the-descriptions-of-the-apis)) |
+| `/<tenant>/<environment>/openapi/<bundle>/<api>.yaml` | The OpenAPI document of one API of a bundle |
 | `/health/live` | `{"status":"ok"}` while the gateway runs, from the moment it listens until it exits |
 | `/health/ready` | `{"status":"ok"}` while the API listener accepts connections and serves its bundles; before that, and from the moment a stop begins, 503 with the problem body of `service-unavailable` |
 
@@ -26,6 +28,18 @@ GET /acme/test/orders/{orderNumber}/status
 ```
 
 The route, `/orders/{orderNumber}/status`, and the method come from `api.yaml`, as the OpenAPI document of the bundle publishes them. The API listener never serves `/metrics`. `health` cannot be the name of a tenant.
+
+## The descriptions of the APIs
+
+The gateway serves, on the API listener, what it knows about the APIs it serves; the management listener never does (404). They are on by default and `server.openapi.enabled: false` hides them (see the [configuration reference](/docs/reference/configuration/)); with the switch off both addresses are 404, and `openapi` stays reserved.
+
+- `/<tenant>/<environment>/openapi` answers 200 with the listing: for each API, its bundle and version, its name and title, the address of its document and its operations with method, path and summary. The body is JSON, unless the `Accept` header of the request prefers `text/html`, and then it is a plain page with no script, no style and no external reference. The response carries `Vary: Accept`.
+- `/<tenant>/<environment>/openapi/<bundle>/<api>.yaml` answers 200 with the OpenAPI document of the bundle, as `application/yaml`. It is the document of the bundle with one change: its `servers` names `/<tenant>/<environment>`, so that a viewer calls the gateway that served it. An API the bundle has no document for is listed without an address, and its address is 404.
+- Only GET and HEAD are served; another method is 405 with `Allow: GET, HEAD`, and an unknown tenant, environment, bundle or API is 404. The query is ignored.
+- Both carry an `ETag`, which changes only when the served bundles change, and `Cache-Control: no-cache`; a request with a matching `If-None-Match` gets 304 with no body.
+- They are logged, but they are not operations: they do not count in `rpgapi_requests_total` or in the requests in flight.
+- The gateway sends no `Access-Control-*` header, and an `OPTIONS` request is 405: a page of another origin cannot read these answers.
+- The first segment `openapi` is reserved: a bundle with a route that begins with it is refused, with diagnostic `GWY031` (see the [errors reference](/docs/reference/errors/)).
 
 ## The management listener
 

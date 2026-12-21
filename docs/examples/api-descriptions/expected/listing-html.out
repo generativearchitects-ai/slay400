@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>APIs of acme / test</title>
+</head>
+<body>
+<h1>APIs of acme / test</h1>
+<h2>itemqty</h2>
+<p>API itemqty, bundle shop 1.0.0. <a href="/acme/test/openapi/shop/itemqty.yaml">OpenAPI document</a></p>
+<ul>
+<li><code>POST /acme/test/items/{sku}/quantity</code> Sets the quantity of an item in a warehouse</li>
+</ul>
+<h2>ordstatus</h2>
+<p>API ordstatus, bundle shop 1.0.0. <a href="/acme/test/openapi/shop/ordstatus.yaml">OpenAPI document</a></p>
+<ul>
+<li><code>GET /acme/test/orders/{orderNumber}/status</code> Returns the status of a purchase order</li>
+</ul>
+</body>
+</html>

@@ -17,7 +17,7 @@ Every name starts with `rpgapi_`. The labels come from the configuration and the
 
 **What an empty label means.** `rpgapi_requests_total` and `rpgapi_request_duration_seconds` count the requests to the API, and only those. An empty `tenant`, `environment` or `operation` means one thing: a request to the API that matched nothing, such as an unknown tenant or environment or a route that does not match (with its tenant and environment when those matched), or that the API listener refused before the gateway read it (400, 413, 414, 431), with its status.
 
-**What is not counted.** The health checks `/health/live` and `/health/ready`, on either listener, the reads of `/metrics`, and everything else the management listener answers are not requests of the API: they are counted in none of `rpgapi_requests_total`, `rpgapi_request_duration_seconds` and `rpgapi_requests_in_flight`, so that a platform that probes every few seconds and a collector that scrapes do not fill them. Each still has its access line.
+**What is not counted.** The health checks `/health/live` and `/health/ready`, on either listener, the reads of `/metrics`, everything else the management listener answers, and the descriptions of the APIs (`/<tenant>/<environment>/openapi` and the documents under it) are not requests of the API: they are counted in none of `rpgapi_requests_total`, `rpgapi_request_duration_seconds` and `rpgapi_requests_in_flight`, so that a platform that probes every few seconds and a collector that scrapes do not fill them. Each still has its access line.
 
 ## The metrics
 
