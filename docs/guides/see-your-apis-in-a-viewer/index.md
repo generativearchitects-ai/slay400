@@ -31,11 +31,11 @@ git clone --depth 1 https://github.com/generativearchitects-ai/slay400.git
 cd slay400/companions
 ```
 
-Set the version of the image once. `0.1.0-alpha.1` is an example:
+Set the version of the image once. `0.1.0-alpha.3` is an example, and the first release this guide works with: the viewer needs the descriptions of the APIs (`/openapi`), which arrived in `0.1.0-alpha.3`, so use that release or a later one.
 
 <!-- snippet: examples/companions/commands.sh#version -->
 ```sh
-export SLAY400_VERSION=0.1.0-alpha.1
+export SLAY400_VERSION=0.1.0-alpha.3
 ```
 
 The Compose file also asks for a password for Grafana, even for this profile, because it reads the whole file; none is in the repository, and the file refuses to start without one. Choose one:

@@ -31,7 +31,7 @@ cd slay400/companions
 
 <!-- snippet: examples/companions/commands.sh#version -->
 ```sh
-export SLAY400_VERSION=0.1.0-alpha.1
+export SLAY400_VERSION=0.1.0-alpha.3
 ```
 
 <!-- snippet: examples/companions/commands.sh#password -->

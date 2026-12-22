@@ -16,7 +16,7 @@ services:
   # The gateway: the released image (the version is the reader's, set once), the mock, the bundle in ./bundles.
   # Neither of its ports is published: the proxy is the way to the API, the other containers reach the management port.
   gateway:
-    image: "generativearchitects/slay400:${SLAY400_VERSION:?Set SLAY400_VERSION to a release of the image, for example: export SLAY400_VERSION=0.1.0-alpha.1}"
+    image: "generativearchitects/slay400:${SLAY400_VERSION:?Set SLAY400_VERSION to a release of the image, for example: export SLAY400_VERSION=0.1.0-alpha.3}"
     profiles: [apis, metrics, logs]
     read_only: true
     tmpfs:

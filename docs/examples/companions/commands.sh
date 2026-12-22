@@ -11,7 +11,7 @@ cd slay400/companions
 # endregion
 
 # region: version
-export SLAY400_VERSION=0.1.0-alpha.1
+export SLAY400_VERSION=0.1.0-alpha.3
 # endregion
 
 # region: password

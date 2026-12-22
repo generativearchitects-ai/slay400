@@ -21,7 +21,7 @@ The reverse proxy is in every profile: it is the only published address of the A
 You need Docker with Compose, and `curl`. Put the bundle of the quickstart, `shop-1.0.0.rpgapi`, in a folder `build` beside this one (the [quickstart](https://github.com/generativearchitects-ai/slay400-core) or the guide "Run in a container" make it). Then:
 
 ```sh
-export SLAY400_VERSION=0.1.0-alpha.1        # a release of generativearchitects/slay400: see its tags on Docker Hub
+export SLAY400_VERSION=0.1.0-alpha.3        # a release of generativearchitects/slay400: see its tags on Docker Hub
 read -rs GRAFANA_ADMIN_PASSWORD; export GRAFANA_ADMIN_PASSWORD   # a password of your choice, for Grafana
 mkdir -p bundles && cp ../build/shop-1.0.0.rpgapi bundles/shop.rpgapi && chmod 755 bundles && chmod 644 bundles/shop.rpgapi
 docker compose --profile apis up -d --wait
