@@ -66,7 +66,7 @@ class TheComposeFile(unittest.TestCase):
             self.assertTrue(image, f"{name} has no image")
             if name == "gateway":
                 # The reader's variable, set once (decisions 163 and 176): required, so that it is never guessed.
-                self.assertTrue(image.startswith("generativearchitects/slay400:${SLAY400_VERSION:?"), image)
+                self.assertTrue(image.startswith('"generativearchitects/slay400:${SLAY400_VERSION:?'), image)
                 continue
             self.assertRegex(image.split(" #")[0], r"^[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$", f"{name}: {image}")
         for line in COMPOSE.splitlines():
@@ -99,7 +99,7 @@ class TheComposeFile(unittest.TestCase):
 
     def test_no_password_in_the_repository_and_grafana_needs_one(self):
         grafana = services()["grafana"]
-        self.assertIn("GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?", grafana)
+        self.assertIn('GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?', grafana)
         self.assertIn('GF_AUTH_ANONYMOUS_ENABLED: "false"', grafana)
         for path in COMPANIONS.rglob("*"):
             if not path.is_file() or path.suffix in (".png", ".gitkeep"):
@@ -120,7 +120,7 @@ class TheComposeFile(unittest.TestCase):
 
     def test_the_gateways_version_is_set_once_by_the_reader(self):
         self.assertEqual(COMPOSE.count("${SLAY400_VERSION"), 1)
-        self.assertEqual(len(re.findall(r"image: generativearchitects/slay400:", COMPOSE)), 1)
+        self.assertEqual(len(re.findall(r'image: "generativearchitects/slay400:', COMPOSE)), 1)
 
 
 class TheFiles(unittest.TestCase):
