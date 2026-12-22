@@ -55,7 +55,7 @@ trap down EXIT
 started=$SECONDS
 echo "== $profile: the bundle and the start, as the guide has them"
 region bundle
-region "$profile-start"
+region "$profile-start" || fail "the start of the profile did not complete"
 
 echo "== Only the local address is published"
 published="$(docker ps --filter "label=com.docker.compose.project=$project" --format '{{.Names}} {{.Ports}}')"
@@ -89,6 +89,7 @@ loki_has_the_call() {
   curl -fs -G "$loki/loki/api/v1/query_range" --data-urlencode 'query={service="gateway"} | json | correlationId="companions-guide-1"' |
     jq -e '[.data.result[].values[][1]] | map(select(contains("companions-guide-1") and contains("\"tenant\":\"acme\""))) | length >= 1'
 }
+loki_is_ready() { curl -fs "$loki/ready"; }
 grafana_is_up() { curl -fs "$grafana/api/health" | jq -e '.database == "ok"'; }
 datasource_is_healthy() { grafana_get "/api/datasources/uid/$1/health" | jq -e '.status == "OK"'; }
 
@@ -118,8 +119,9 @@ case "$profile" in
     done < <(expressions gateway-metrics)
     ;;
   logs)
+    echo "== Loki is ready"
+    wait_for "Loki to be ready" loki_is_ready
     echo "== One call, and its line in Loki, found by the correlation id"
-    region logs-call
     wait_for "Loki to return the line of the call" loki_has_the_call
     region logs-query | jq -e '.status == "success"' >/dev/null || fail "the query of the guide failed"
     echo "== Every expression of the dashboard is a valid query"

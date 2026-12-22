@@ -86,11 +86,6 @@ services:
       - "127.0.0.1:3100:3100"
     volumes:
       - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3100/ready"]
-      interval: 3s
-      timeout: 3s
-      retries: 60
 
   # Dashboards for the metrics and the logs. Grafana 13.3.3, AGPL-3.0, as Loki. The administrator password is the reader's,
   # from the environment: without it this file refuses to start. No anonymous access, no sign-up, no usage reports.
