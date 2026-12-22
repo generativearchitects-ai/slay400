@@ -60,7 +60,8 @@ jobs:
         run: |
           shellcheck --version | head -n 2
           shellcheck gateway-server/src/launcher/bin/slay400-gateway ci/container-test.sh ci/no-jt400.sh install.sh ci/core-archive.sh \
-            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh \n            ci/scan-release.sh ci/install-grype.sh ci/pr-vulnerabilities.sh
+            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh \
+            ci/scan-release.sh ci/install-grype.sh ci/pr-vulnerabilities.sh
       # install.sh and install.ps1 (gateway kickoff 09), against a local stand-in for GitHub Releases, never the network:
       # install.sh on Linux and macOS, install.ps1 with pwsh on all three.
       - name: The install script tests
