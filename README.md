@@ -4,8 +4,8 @@
 
 # slay400
 
-[![security](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml/badge.svg)](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml)
-[![CodeQL](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml/badge.svg)](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml)
+[![security](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml)
+[![CodeQL](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/generativearchitects-ai/slay400/badge)](https://scorecard.dev/viewer/?uri=github.com/generativearchitects-ai/slay400)
 
 slay400 turns RPG programs on IBM i (AS/400) into managed, AI-ready APIs, generated from the PCML the compiler already produces.
