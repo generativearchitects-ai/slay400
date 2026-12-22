@@ -1,0 +1,106 @@
+name: security
+
+# Every week, every release (gateway kickoff 17, decision 177): the published archives and both platforms of the published
+# image are scanned, and the result is reported. It is red only when the NEWEST release has a high or critical finding with a
+# fix (kickoff 24, rule 3): in the gateway's libraries, or in the base image where the newest image of the same base line no
+# longer has it. Older releases and lower severities are reported and never fail.
+#
+# No login and no secret: the token of the run reads this public repository's releases, Docker Hub is read anonymously.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'One release to scan, as its version (for example 0.1.0-alpha.3). Empty: every release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.list.outputs.versions }}
+      newest: ${{ steps.list.outputs.newest }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.release }}
+        run: |
+          # Releases that are not drafts, newest first. A pre-release is a release.
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,isDraft,publishedAt \
+            --jq '[.[] | select(.isDraft | not)] | sort_by(.publishedAt) | reverse | map(.tagName | ltrimstr("v"))' > all.json
+          echo "newest=$(jq -r '.[0]' all.json)" >> "$GITHUB_OUTPUT"
+          if [ -n "$ONLY" ]; then
+            jq -c --arg v "$ONLY" '[.[] | select(. == $v)]' all.json | tee only.json
+            [ "$(jq length only.json)" = 1 ] || { echo "::error::No release $ONLY"; exit 1; }
+            echo "versions=$(cat only.json)" >> "$GITHUB_OUTPUT"
+          else
+            echo "versions=$(jq -c . all.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+  scan:
+    needs: list
+    if: needs.list.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.list.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Grype
+        run: ci/install-grype.sh "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Scan the release as published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: ci/scan-release.sh "$VERSION" "$RUNNER_TEMP/scan/$VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scan-${{ matrix.version }}
+          path: ${{ runner.temp }}/scan/${{ matrix.version }}
+          if-no-files-found: error
+          retention-days: 90
+
+  report:
+    needs: [list, scan]
+    # Also when a release could not be scanned: it is reported as "not scanned" and does not hide the others.
+    if: always() && needs.list.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: scan-*
+          path: ${{ runner.temp }}/scans
+      - name: Exceptions
+        run: python3 ci/vuln_scan.py exceptions .github/vulnerability-exceptions.json
+      - name: Report
+        env:
+          NEWEST: ${{ needs.list.outputs.newest }}
+        run: |
+          mkdir -p report
+          set +e
+          python3 ci/vuln_scan.py report --newest "$NEWEST" --exceptions .github/vulnerability-exceptions.json \
+            --markdown report/report.md --summary report/summary.json "$RUNNER_TEMP"/scans/scan-*
+          status=$?
+          cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: security-report
+          path: report
+          retention-days: 90
