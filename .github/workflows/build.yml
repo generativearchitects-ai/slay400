@@ -60,7 +60,7 @@ jobs:
         run: |
           shellcheck --version | head -n 2
           shellcheck gateway-server/src/launcher/bin/slay400-gateway ci/container-test.sh ci/no-jt400.sh install.sh ci/core-archive.sh \
-            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh
+            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh \n            ci/scan-release.sh ci/install-grype.sh ci/pr-vulnerabilities.sh
       # install.sh and install.ps1 (gateway kickoff 09), against a local stand-in for GitHub Releases, never the network:
       # install.sh on Linux and macOS, install.ps1 with pwsh on all three.
       - name: The install script tests
@@ -219,3 +219,28 @@ jobs:
           python3 scripts/docs/run_examples.py
       - name: The image was not pulled over, and the example left nothing running
         run: python3 ci/guide_image.py verify "$RUNNER_TEMP/guide-image.json"
+
+  # A pull request is checked before it is merged (gateway kickoff 17, rule 4): the distribution and the image that it builds
+  # are scanned, and so are those of the base of the pull request. It fails on a high or critical finding with a fix that the
+  # base does not already have, after the exceptions of .github/vulnerability-exceptions.json. No login, no secret.
+  vulnerabilities:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Grype
+        run: ci/install-grype.sh "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Exceptions
+        run: python3 ci/vuln_scan.py exceptions .github/vulnerability-exceptions.json
+      - name: Build and scan this pull request and its base
+        run: ci/pr-vulnerabilities.sh "${{ github.event.pull_request.base.sha }}" "$RUNNER_TEMP/vuln"
+
