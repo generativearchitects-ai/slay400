@@ -52,7 +52,7 @@ Set the version of the image once; every command below uses it. `0.1.0-alpha.1` 
 
 <!-- snippet: examples/run-in-a-container/steps.sh#version -->
 ```sh
-export SLAY400_VERSION=0.1.0-alpha.1
+export SLAY400_VERSION=0.1.0-alpha.3
 ```
 
 ## Start it

@@ -1,0 +1,25 @@
+# Updates (gateway kickoff 17, decision 177). Dependabot opens pull requests; the owner merges them, a session never does.
+# Weekly, grouped, so that one week is a few pull requests and not thirty.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+  # The base image of the Dockerfile: "FROM eclipse-temurin:<tag>@sha256:<digest>". Dependabot reads the tag and the digest
+  # together and proposes a new tag with its digest (and a new digest for the same tag); see the pull request for what it
+  # does with the "_9-jre-noble" form of this tag.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

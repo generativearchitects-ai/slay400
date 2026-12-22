@@ -4,11 +4,17 @@
 
 # slay400
 
+[![security](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/generativearchitects-ai/slay400/actions/workflows/security.yml)
+[![CodeQL](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/generativearchitects-ai/slay400/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/generativearchitects-ai/slay400/badge)](https://scorecard.dev/viewer/?uri=github.com/generativearchitects-ai/slay400)
+
 slay400 turns RPG programs on IBM i (AS/400) into managed, AI-ready APIs, generated from the PCML the compiler already produces.
 
 This repository holds the gateway runtime, Community Edition: it interprets the `descriptor.json` of a bundle built by [slay400-core](https://github.com/generativearchitects-ai/slay400-core) and serves the generated APIs.
 
 **Status: alpha.** Releases are on [GitHub](https://github.com/generativearchitects-ai/slay400/releases), as archives, and the container image is on [Docker Hub](https://hub.docker.com/r/generativearchitects/slay400) as `generativearchitects/slay400`. Interfaces and configuration can still change between versions.
+
+Every release, archives and image, is scanned for known vulnerabilities every week; see [SECURITY.md](SECURITY.md) for the reports and how to report a problem.
 
 ## Run it
 
