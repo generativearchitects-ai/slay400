@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Companions for the gateway (gateway kickoff 18, decision 178): a viewer for the APIs, dashboards for the metrics and a
+# place for the logs, beside the released gateway image, with the mock backend and the bundle of the quickstart.
+# FOR EVALUATION, NOT FOR PRODUCTION: no TLS, no authentication of the tools beyond Grafana's password, no retention.
+#
+#   docker compose --profile apis up -d --wait        the APIs in Swagger UI          http://127.0.0.1:8080/
+#   docker compose --profile metrics up -d --wait     Prometheus and Grafana          http://127.0.0.1:3000/
+#   docker compose --profile logs up -d --wait        Alloy, Loki and Grafana         http://127.0.0.1:3000/
+#
+# Set SLAY400_VERSION and GRAFANA_ADMIN_PASSWORD first (README.md). Every published port is on 127.0.0.1 only.
+# Every image besides the gateway is pinned by the digest of its index, with its version and licence beside it.
+name: slay400-companions
+
+services:
+  # The gateway: the released image (the version is the reader's, set once), the mock, the bundle in ./bundles.
+  # Neither of its ports is published: the proxy is the way to the API, the other containers reach the management port.
+  gateway:
+    image: generativearchitects/slay400:${SLAY400_VERSION:?Set SLAY400_VERSION to a release of the image, for example: export SLAY400_VERSION=0.1.0-alpha.1}
+    profiles: [apis, metrics, logs]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=300m
+    volumes:
+      - ./gateway:/etc/slay400:ro
+      - ./bundles:/var/lib/slay400/bundles:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9090/health/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # One origin for the viewer, the documents and the API calls (the gateway sends no CORS header, decision 175): the only
+  # published address of the APIs. nginx 1.30.9, BSD-2-Clause.
+  proxy:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    profiles: [apis, metrics, logs]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  # The viewer, listing the documents of the example's APIs. Swagger UI v5.36.0, Apache-2.0.
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.36.0@sha256:a6c9dae9b7bf7aa691ad8cf76574d0a9c3c8ce6e0d3946d6bb55acc36f24c4e5
+    profiles: [apis]
+    environment:
+      URLS: '[{"url":"/acme/test/openapi/shop/ordstatus.yaml","name":"ordstatus"},{"url":"/acme/test/openapi/shop/itemqty.yaml","name":"itemqty"}]'
+      URLS_PRIMARY_NAME: ordstatus
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  # Scrapes /metrics on the management port of the gateway over the Compose network. Prometheus v3.17.0, Apache-2.0.
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: [metrics]
+    ports:
+      - "127.0.0.1:9091:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  # Collects the two streams of the gateway's container and sends them to Loki. Grafana Alloy v1.23.0, Apache-2.0.
+  # It reads the Docker socket, read-only: see the guide "Collect and search the logs" for what that access means.
+  alloy:
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    profiles: [logs]
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  # Stores the log lines. Grafana Loki 3.6.24, AGPL-3.0: this repository only names the image, it does not hold its code.
+  loki:
+    image: grafana/loki:3.6.24@sha256:d17f748c4d41d613de015ffff0c1625f135dd1a0c21a2df88541c7448c4b043c
+    profiles: [logs]
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3100/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  # Dashboards for the metrics and the logs. Grafana 13.3.3, AGPL-3.0, as Loki. The administrator password is the reader's,
+  # from the environment: without it this file refuses to start. No anonymous access, no sign-up, no usage reports.
+  grafana:
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    profiles: [metrics, logs]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD to a password of your choice for Grafana, for example: read -rs GRAFANA_ADMIN_PASSWORD; export GRAFANA_ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3000/api/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 60

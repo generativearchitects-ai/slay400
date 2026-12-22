@@ -1,0 +1,3 @@
+{service="gateway"} | json | operation="ordstatus" | status >= 400
+{service="gateway"} | json | tenant="acme" | environment="test" | durationMs > 100
+{service="gateway", event="reloaded"}

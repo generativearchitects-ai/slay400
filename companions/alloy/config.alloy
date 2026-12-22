@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// Reads the two streams of the gateway's container through the Docker socket and sends the lines to Loki. The lines are
+// JSON objects (logs reference): they are sent as they are, and searched by their fields in Grafana ("| json").
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// Only the gateway, found by the name of its Compose service.
+discovery.relabel "gateway" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "gateway"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "gateway" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.gateway.output
+  labels     = { "job" = "slay400-gateway" }
+  forward_to = [loki.process.gateway.receiver]
+}
+
+// The level of a record and the name of an event become labels (a few values each); every other field stays in the line.
+loki.process "gateway" {
+  stage.json {
+    expressions = { level = "level", event = "event" }
+  }
+
+  stage.labels {
+    values = { level = "", event = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

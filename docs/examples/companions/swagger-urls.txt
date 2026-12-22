@@ -1,0 +1,1 @@
+[{"url":"/acme/test/openapi/shop/ordstatus.yaml","name":"ordstatus"}, {"url":"/acme/test/openapi/shop/itemqty.yaml","name":"itemqty"}]

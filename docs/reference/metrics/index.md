@@ -48,6 +48,10 @@ Every name starts with `rpgapi_`. The labels come from the configuration and the
 - `connection`: no connection, because the system was not reachable, every connection of the pool was in use, or the sign-on was refused;
 - `other`: any other failure, such as a missing program or an escape message.
 
+## See them in a dashboard
+
+[Dashboards for the metrics](/docs/guides/dashboards-for-the-metrics/) starts Prometheus and Grafana beside the gateway, with one dashboard built only on the metrics of this page.
+
 ## After a reload
 
 When a reload switches to a new set of bundles, the series of operations that are no longer served are no longer written; the counters of those still served keep their values. `rpgapi_bundle_info` always lists the bundles served now.

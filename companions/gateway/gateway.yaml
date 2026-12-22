@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# The gateway of the companions: the mock, the bundle of the quickstart. Inside the container it listens on all addresses;
+# what is published to the host is decided by compose.yaml (nothing of the gateway is).
+server:
+  address: 0.0.0.0
+  port: 8080
+management:
+  address: 0.0.0.0
+  port: 9090
+tenants:
+  acme:
+    bundles: [/var/lib/slay400/bundles]
+    environments:
+      test: { code: T0001, backend: mock }

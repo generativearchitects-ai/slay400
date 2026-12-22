@@ -60,7 +60,7 @@ jobs:
         run: |
           shellcheck --version | head -n 2
           shellcheck gateway-server/src/launcher/bin/slay400-gateway ci/container-test.sh ci/no-jt400.sh install.sh ci/core-archive.sh \
-            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh
+            ci/docker-multiarch.sh ci/release-build.sh ci/inspect-image.sh ci/release-load.sh ci/companions-test.sh
       # install.sh and install.ps1 (gateway kickoff 09), against a local stand-in for GitHub Releases, never the network:
       # install.sh on Linux and macOS, install.ps1 with pwsh on all three.
       - name: The install script tests
@@ -219,3 +219,45 @@ jobs:
           python3 scripts/docs/run_examples.py
       - name: The image was not pulled over, and the example left nothing running
         run: python3 ci/guide_image.py verify "$RUNNER_TEMP/guide-image.json"
+
+  # The companions (gateway kickoff 18, decision 178): companions/compose.yaml starts the gateway beside a viewer, dashboards
+  # and a log store. Each profile is started with the commands of the guides (docs/examples/companions/commands.sh, through
+  # ci/companions_steps.py) against the image built from this commit, checked from the outside, stopped, and checked for
+  # leftovers. Unlike the docs job it pulls the pinned images of the Compose file, from public registries, with no login and
+  # no secret; the password of Grafana is made here and lives as long as the job. It waits for conditions, never for a fixed time.
+  companions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SLAY400_VERSION: companions-ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build the distribution
+        run: ./mvnw -B package -DskipTests
+      - name: The image of the gateway, built from this commit and tagged as a reader's would name it
+        run: docker build --build-arg REVISION="$GITHUB_SHA" -t "generativearchitects/slay400:$SLAY400_VERSION" .
+      - name: The bundle of the quickstart's shop, where the guides expect it
+        run: |
+          mkdir -p build
+          ./mvnw -B -q -f fixtures/shop/pom.xml package -Dpcml.attach=false -Dpcml.bundleFile="$PWD/build/shop-1.0.0.rpgapi"
+      - name: A password for Grafana, for this job only
+        run: |
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "GRAFANA_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Profile apis
+        run: ci/companions-test.sh apis
+      - name: Profile metrics
+        run: ci/companions-test.sh metrics
+      - name: Profile logs
+        run: ci/companions-test.sh logs
+      - name: Nothing is left running
+        if: always()
+        run: |
+          (cd companions && docker compose --profile apis --profile metrics --profile logs down -v --remove-orphans) || true
+          [ -z "$(docker ps -aq --filter label=com.docker.compose.project=slay400-companions)" ]
