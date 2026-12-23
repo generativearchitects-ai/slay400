@@ -171,7 +171,8 @@ public final class Gateway {
         if (counted) {
             metrics.leave();
             // Labels only from what was matched in the configuration and the bundles; empty otherwise, never from the request.
-            metrics.request(label(trace.tenant), label(trace.environment), label(trace.operationId), response.status(), nanos);
+            metrics.request(label(trace.tenant), label(trace.environment), label(trace.operationId), response.status(), nanos,
+                    trace.requestBytes, response.bodyLength());
         }
         long millis = nanos / 1_000_000;
         access(new AccessRecord(time, Optional.ofNullable(trace.tenant), Optional.ofNullable(trace.environment),
@@ -268,6 +269,8 @@ public final class Gateway {
         String route;
         String bundle;
         String bundleVersion;
+        /** The bytes of the body of the request that were read; 0 while none was. */
+        long requestBytes;
         final List<String> problems = new ArrayList<>();
     }
 
@@ -313,6 +316,7 @@ public final class Gateway {
         }
 
         byte[] body = request.body().get();
+        trace.requestBytes = body.length;
         RequestResult read = compiled.binding().readRequest(
                 new RequestParts(found.pathParameters(), request.query(), request.headers(), request.contentType(), body));
         if (read.values().isEmpty()) {

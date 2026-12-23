@@ -88,6 +88,7 @@ public final class Reloader implements AutoCloseable {
      * the next poll starts from the same state.
      */
     public synchronized void poll() {
+        long begun = options.nanoTime().getAsLong();
         try {
             pollOnce();
         } catch (IOException | RuntimeException e) {
@@ -95,7 +96,7 @@ public final class Reloader implements AutoCloseable {
             String what = e.getClass().getName() + ": " + e.getMessage();
             if (!what.equals(failure)) {
                 failure = what;
-                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED, options.nanoTime().getAsLong() - begun);
                 LOG.log(System.Logger.Level.WARNING, "The bundle files could not be polled (" + e.getClass().getSimpleName()
                         + "); the running set stays. The polls go on; this is reported again only if the failure changes", e);
             }
@@ -145,14 +146,14 @@ public final class Reloader implements AutoCloseable {
             }
             GatewayLoader.Compiled compiled = GatewayLoader.compile(config, now, snapshot, providers, limits, true, options.unavailable());
             if (GatewayLoader.errors(compiled.diagnostics()) > 0) {
-                refuse(now, content, compiled.diagnostics());
+                refuse(now, content, compiled.diagnostics(), options.nanoTime().getAsLong() - started);
                 return;
             }
             ServedSet next;
             try {
                 next = GatewayLoader.assemble(compiled.drafts(), backends);
             } catch (RuntimeException e) {
-                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED, options.nanoTime().getAsLong() - started);
                 LOG.log(System.Logger.Level.WARNING, "The bundles changed but cannot be served (" + e.getClass().getSimpleName() + "); the running set stays", e);
                 refused = now;
                 refusedContent = content;
@@ -164,16 +165,17 @@ public final class Reloader implements AutoCloseable {
             servedContent = content;
             refused = null;
             refusedContent = null;
-            long millis = (options.nanoTime().getAsLong() - started) / 1_000_000;
-            gateway.metrics().reload(Metrics.ReloadOutcome.SWITCHED);
+            long nanos = options.nanoTime().getAsLong() - started;
+            long millis = nanos / 1_000_000;
+            gateway.metrics().reload(Metrics.ReloadOutcome.SWITCHED, nanos);
             event(switchLine(before, next, millis));
         }
     }
 
-    private void refuse(BundleListing now, Map<String, List<String>> content, List<Diagnostic> diagnostics) {
+    private void refuse(BundleListing now, Map<String, List<String>> content, List<Diagnostic> diagnostics, long nanos) {
         refused = now;
         refusedContent = content;
-        gateway.metrics().reload(Metrics.ReloadOutcome.REFUSED);
+        gateway.metrics().reload(Metrics.ReloadOutcome.REFUSED, nanos);
         Refusal.Logged refusal = Refusal.of("The bundles changed but cannot be served; the running set stays.",
                 new Report("reload", config.file().toAbsolutePath().getParent(), diagnostics), config.file());
         LOG.log(System.Logger.Level.WARNING, refusal.message(), refusal.fields());
@@ -269,10 +271,11 @@ public final class Reloader implements AutoCloseable {
             if (!running) {
                 return;
             }
+            long begun = options.nanoTime().getAsLong();
             try {
                 pollAll();
             } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
-                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED);
+                gateway.metrics().reload(Metrics.ReloadOutcome.FAILED, options.nanoTime().getAsLong() - begun);
                 LOG.log(System.Logger.Level.ERROR, "A poll of the bundle files failed", e);
             }
         }

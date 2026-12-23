@@ -135,7 +135,8 @@ public final class PrometheusText {
         for (String suffix : Set.of("_bucket", "_sum", "_count")) {
             if (sampleName.endsWith(suffix)) {
                 String base = sampleName.substring(0, sampleName.length() - suffix.length());
-                if (catalogue.containsKey(base) && catalogue.get(base).type() == Metrics.Type.HISTOGRAM) {
+                Metrics.Metric found = catalogue.get(base);
+                if (found != null && (found.type() == Metrics.Type.HISTOGRAM || found.type() == Metrics.Type.SUMMARY && !suffix.equals("_bucket"))) {
                     return base;
                 }
             }
@@ -143,21 +144,29 @@ public final class PrometheusText {
         throw new IllegalArgumentException("a sample of no metric of the catalogue: " + sampleName);
     }
 
-    /** Every series of a histogram: buckets in the order of {@link Metrics#BUCKETS} then +Inf, cumulative, +Inf equal to _count. */
+    /** Every series of a histogram: buckets in the order of its bounds ({@link Metrics#bucketsOf}) then +Inf, cumulative, +Inf equal to _count. */
     private void checkHistograms() {
         Map<String, List<Sample>> buckets = new TreeMap<>();
         Map<String, Double> counts = new TreeMap<>();
+        Map<String, String> names = new TreeMap<>();
         for (Sample sample : samples) {
             if (sample.name().endsWith("_bucket")) {
                 Map<String, String> without = new LinkedHashMap<>(sample.labels());
                 without.remove("le");
                 buckets.computeIfAbsent(sample.name().replace("_bucket", "") + without, key -> new ArrayList<>()).add(sample);
+                names.put(sample.name().replace("_bucket", "") + without, sample.name().replace("_bucket", ""));
             } else if (sample.name().endsWith("_count")) {
                 counts.put(sample.name().replace("_count", "") + sample.labels(), sample.value());
             }
         }
         buckets.forEach((series, list) -> {
-            if (list.size() != Metrics.BUCKETS.length + 1 || !list.get(list.size() - 1).labels().get("le").equals("+Inf")) {
+            double[] bounds = Metrics.bucketsOf(names.get(series));
+            for (int i = 0; i < bounds.length; i++) {
+                if (!list.get(i).labels().get("le").equals(Metrics.number(bounds[i]))) {
+                    throw new IllegalArgumentException("the buckets of " + series + " are not those of the catalogue");
+                }
+            }
+            if (list.size() != bounds.length + 1 || !list.get(list.size() - 1).labels().get("le").equals("+Inf")) {
                 throw new IllegalArgumentException("the buckets of " + series + " are not those of the catalogue");
             }
             for (int i = 1; i < list.size(); i++) {
