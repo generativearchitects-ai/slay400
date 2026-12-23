@@ -13,7 +13,9 @@ appliesTo: "0.1"
 
 The gateway writes its metrics at `/metrics` on the management listener, `127.0.0.1:9090` unless `management` says otherwise, in the Prometheus text format 0.0.4 (`Content-Type: text/plain; version=0.0.4`). Any method but `GET` is answered 405. The API listener never serves `/metrics`. The metrics are served also while the gateway is not ready, so that a scrape sees why.
 
-Every name starts with `rpgapi_`. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. No path, query, header, body, value of a parameter, user or host name is ever a label.
+Every name starts with `rpgapi_`, except those of the process and of the JVM, which are written under the names that Prometheus clients for Java give them (`process_...` and `jvm_...`, the last ten rows of the table) so that a dashboard or an alert made for a JVM works unchanged. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. No path, query, header, body, value of a parameter, user, host name, command line, system property or environment variable is ever a label or a value.
+
+A value that the system does not give is left out, never written as 0 or -1: its line is not there, and neither is its `# HELP` and `# TYPE`.
 
 **What an empty label means.** `rpgapi_requests_total` and `rpgapi_request_duration_seconds` count the requests to the API, and only those. An empty `tenant`, `environment` or `operation` means one thing: a request to the API that matched nothing, such as an unknown tenant or environment or a route that does not match (with its tenant and environment when those matched), or that the API listener refused before the gateway read it (400, 413, 414, 431), with its status.
 
@@ -33,10 +35,45 @@ Every name starts with `rpgapi_`. The labels come from the configuration and the
 | `rpgapi_bundle_info` | gauge | `tenant`, `name`, `version` | The bundles served now, always 1. |
 | `rpgapi_tls_certificate_expiry_seconds` | gauge | none | When the certificate of the API listener expires, in seconds since 1970-01-01T00:00:00Z; only with TLS. |
 | `rpgapi_ready` | gauge | none | 1 while /health/ready answers 200, otherwise 0. |
+| `rpgapi_build_info` | gauge | `version`, `revision` | The version of the gateway and the commit it was built from (unknown where the build does not know it), always 1. |
+| `rpgapi_start_time_seconds` | gauge | none | When the gateway started, in seconds since 1970-01-01T00:00:00Z. |
+| `rpgapi_last_reload_timestamp_seconds` | gauge | `outcome` | When the bundles were last reloaded with this outcome (switched, refused, failed), in seconds since 1970-01-01T00:00:00Z; absent until it has happened. |
+| `rpgapi_operations` | gauge | `tenant` | The operations served now, by tenant. |
+| `rpgapi_last_reload_duration_seconds` | gauge | `outcome` | How long the last reload with this outcome took, in seconds, from the moment the changed files were seen at rest to the switch or the refusal; absent until it has happened. |
+| `rpgapi_request_size_bytes` | histogram | `tenant`, `environment`, `operation` | The size of the body of a request to the API, in bytes; 0 for a request without a body or whose body was not read. |
+| `rpgapi_response_size_bytes` | histogram | `tenant`, `environment`, `operation` | The size of the body of the answer to a request to the API, in bytes. |
+| `process_start_time_seconds` | gauge | none | Start time of the process since unix epoch in seconds. |
+| `process_cpu_seconds_total` | counter | none | Total user and system CPU time spent in seconds. |
+| `process_open_fds` | gauge | none | Number of open file descriptors; only where the system gives it. |
+| `process_max_fds` | gauge | none | Maximum number of open file descriptors; only where the system gives it. |
+| `jvm_memory_used_bytes` | gauge | `area` | Used bytes of a given JVM memory area. |
+| `jvm_memory_committed_bytes` | gauge | `area` | Committed (bytes) of a given JVM memory area. |
+| `jvm_memory_max_bytes` | gauge | `area` | Max (bytes) of a given JVM memory area; absent where the JVM gives no limit. |
+| `jvm_gc_collection_seconds` | summary | `gc` | Time spent in a given JVM garbage collector in seconds. |
+| `jvm_threads_current` | gauge | none | Current thread count of a JVM. |
+| `jvm_threads_daemon` | gauge | none | Daemon thread count of a JVM. |
 
 ## Histograms
 
 `rpgapi_request_duration_seconds` and `rpgapi_backend_call_duration_seconds` have the same buckets, in seconds: 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60, then `+Inf`. They go from what a mock answers within to twice the default call timeout of 30 seconds. They are fixed, so that two gateways can be compared.
+
+## Sizes of requests and answers
+
+`rpgapi_request_size_bytes` and `rpgapi_response_size_bytes` count the same requests as `rpgapi_request_duration_seconds`, with the same labels and the same rule for empty labels. Their buckets are the same for both, in bytes, in steps of four: 128, 512, 2048, 8192, 32768, 131072, 524288, 2097152 and 8388608, then `+Inf`. 2097152 (2 MiB) is the largest body the listener accepts by default; 8388608 is one step beyond it. The size is a number that is observed, never a label.
+
+The size of a request is the number of bytes of its body that the gateway read. A request whose body the gateway did not read, because it matched no operation or was refused first, is observed as 0. A body over the limit of the gateway is read up to one byte beyond it. The size of an answer is the number of bytes of its body; an answer without a body, such as a 304, is 0.
+
+Each histogram adds, for each operation of each environment, 9 buckets and `+Inf`, a sum and a count: 12 series. The two together add 24 series for each operation of each environment, so 1,200 series for a gateway with fifty operations in one environment, and 3,600 with three.
+
+## The last reload
+
+`rpgapi_last_reload_timestamp_seconds` and `rpgapi_last_reload_duration_seconds` are written for an outcome (`switched`, `refused`, `failed`) only after a reload with that outcome has happened since the gateway started. The duration is measured from the moment the changed bundle files were seen at rest (unchanged for two polls) to the switch or the refusal, as the `durationMs` of the `reloaded` line of the log is; for `failed` it is the time until the failure. Each reload with an outcome replaces the previous values of that outcome. The counter `rpgapi_reloads_total` still counts them all.
+
+## The process and the JVM
+
+These names and types are those of the Prometheus client for Java (`prometheus/client_java`, version 1.10.0, 2026-10-16), read from the JVM's own management interfaces; the gateway has no library for them. They differ from that client in one way: where the JVM gives no limit of a memory area, the client writes -1 and the gateway writes nothing. File descriptors exist on Linux and macOS and are not written on Windows. `gc` is the name of a collector as the JVM gives it, such as `G1 Young Generation`; `jvm_gc_collection_seconds` is a summary with a count and a sum and no quantiles.
+
+`rpgapi_start_time_seconds` and `process_start_time_seconds` are the same instant, the start of the process, under the name of the gateway and under the standard name.
 
 ## Outcomes of a call
 

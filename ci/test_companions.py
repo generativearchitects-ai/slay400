@@ -153,7 +153,9 @@ class TheFiles(unittest.TestCase):
 
 
 class TheDashboards(unittest.TestCase):
-    catalogue = set(re.findall(r"^\| `(rpgapi_[a-z0-9_]+)` \|", METRICS_REFERENCE, re.MULTILINE))
+    # Every metric of the reference: those of the gateway and the process and JVM metrics under the names of Prometheus clients
+    # for Java (gateway kickoff 19).
+    catalogue = set(re.findall(r"^\| `((?:rpgapi|process|jvm)_[a-z0-9_]+)` \|", METRICS_REFERENCE, re.MULTILINE))
 
     def dashboards(self):
         return {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (COMPANIONS / "grafana" / "dashboards").glob("*.json")}
@@ -168,9 +170,11 @@ class TheDashboards(unittest.TestCase):
             if "metrics" not in name:
                 continue
             for panel in dashboard["panels"]:
+                if panel["type"] == "row":
+                    continue
                 metrics = set()
                 for target in panel["targets"]:
-                    for found in re.findall(r"\brpgapi_[a-z0-9_]+", target["expr"]):
+                    for found in re.findall(r"\b(?:rpgapi|process|jvm)_[a-z0-9_]+", target["expr"]):
                         base = re.sub(r"_(bucket|sum|count)$", "", found)
                         # _bucket, _sum and _count are the series of a histogram of the reference, nothing else.
                         metric = base if base in self.catalogue else found
@@ -180,11 +184,35 @@ class TheDashboards(unittest.TestCase):
                 # Each panel names the metric it shows.
                 self.assertTrue(any(m in panel["title"] for m in metrics), f"panel {panel['title']!r} does not name its metric")
                 used |= metrics
-        # The panels of the brief: requests and their rate by status, duration percentiles, backend calls and their duration,
-        # in flight, pool connections, reloads, bundles, readiness, certificate expiry.
+        # The panels of kickoff 18: requests and their rate by status, duration percentiles, backend calls and their duration,
+        # in flight, pool connections, reloads, bundles, readiness, certificate expiry. And those of gateway kickoff 19: the
+        # version, the uptime, the heap, the time in garbage collection, the threads, the file descriptors, the CPU, the sizes
+        # of requests and answers and the duration of the last reload.
         self.assertEqual(used, {"rpgapi_requests_total", "rpgapi_request_duration_seconds", "rpgapi_backend_calls_total",
                                 "rpgapi_backend_call_duration_seconds", "rpgapi_requests_in_flight", "rpgapi_pool_connections",
-                                "rpgapi_reloads_total", "rpgapi_bundle_info", "rpgapi_ready", "rpgapi_tls_certificate_expiry_seconds"})
+                                "rpgapi_reloads_total", "rpgapi_bundle_info", "rpgapi_ready", "rpgapi_tls_certificate_expiry_seconds",
+                                "rpgapi_build_info", "rpgapi_start_time_seconds", "jvm_memory_used_bytes", "jvm_memory_max_bytes",
+                                "process_open_fds", "process_max_fds", "jvm_gc_collection_seconds", "jvm_threads_current",
+                                "jvm_threads_daemon", "process_cpu_seconds_total", "rpgapi_request_size_bytes",
+                                "rpgapi_response_size_bytes", "rpgapi_last_reload_duration_seconds"})
+
+    def test_the_dashboard_has_a_row_for_the_gateway_before_the_traffic(self):
+        dashboard = self.dashboards()["gateway-metrics.json"]
+        rows = [p for p in dashboard["panels"] if p["type"] == "row"]
+        self.assertEqual([r["title"] for r in rows], ["The gateway", "The traffic"])
+        gateway, traffic = rows[0]["gridPos"]["y"], rows[1]["gridPos"]["y"]
+        self.assertLess(gateway, traffic)
+        inside = [p["title"] for p in dashboard["panels"] if p["type"] != "row" and gateway < p["gridPos"]["y"] < traffic]
+        for wanted in ("Version and revision", "Uptime", "Heap used against its limit", "Time in garbage collection", "Threads",
+                       "Open file descriptors", "CPU"):
+            self.assertTrue(any(t.startswith(wanted) for t in inside), f"no panel '{wanted}' in the row of the gateway")
+        # No two panels overlap.
+        boxes = [(p["gridPos"]["x"], p["gridPos"]["y"], p["gridPos"]["w"], p["gridPos"]["h"]) for p in dashboard["panels"]]
+        for i, (x1, y1, w1, h1) in enumerate(boxes):
+            for x2, y2, w2, h2 in boxes[i + 1:]:
+                self.assertFalse(x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1, f"panels overlap at {(x1, y1)}")
+        ids = [p["id"] for p in dashboard["panels"]]
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_a_percentile_is_taken_from_a_histogram_of_the_reference(self):
         text = (COMPANIONS / "grafana" / "dashboards" / "gateway-metrics.json").read_text(encoding="utf-8")
@@ -204,7 +232,8 @@ class TheDashboards(unittest.TestCase):
         uids = set(re.findall(r"uid: (\w+)", provisioned))
         for dashboard in self.dashboards().values():
             for panel in dashboard["panels"]:
-                self.assertIn(panel["datasource"]["uid"], uids)
+                if panel["type"] != "row":
+                    self.assertIn(panel["datasource"]["uid"], uids)
 
 
 class TheSteps(unittest.TestCase):

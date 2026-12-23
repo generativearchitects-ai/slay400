@@ -792,6 +792,27 @@ class ReloadTest {
         settle(started);
         assertThat(events).hasSize(1);
         assertThat(events.get(0)).endsWith(",\"durationMs\":7}");
+        // The same load is the duration of the metric, in seconds (gateway kickoff 19), dated by the clock.
+        assertThat(reloads(started)).contains("rpgapi_last_reload_duration_seconds{outcome=\"switched\"} 0.0075\n")
+                .contains("rpgapi_last_reload_timestamp_seconds{outcome=\"switched\"} ")
+                .doesNotContain("rpgapi_last_reload_duration_seconds{outcome=\"refused\"}")
+                .doesNotContain("rpgapi_last_reload_duration_seconds{outcome=\"failed\"}");
+        started.close();
+    }
+
+    @Test
+    void aRefusedReloadKeepsHowLongItTookAsTheLastDurationOfItsOutcome() {
+        place(orders("1.0.0", "S"), dir.resolve("bundles/a-orders.rpgapi"));
+        java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong();
+        // Every reading of the clock is 2 ms later than the one before.
+        Started started = start(config("./bundles"), StartOptions.mockOnly().withTime(duration -> { }, () -> nanos.addAndGet(2_000_000))).started().orElseThrow();
+        Path broken = dir.resolve("broken.rpgapi");
+        write(broken, "this is not a zip".getBytes(StandardCharsets.UTF_8));
+        place(broken, dir.resolve("bundles/b-new.rpgapi"));
+        settle(started);
+        assertThat(reloads(started)).contains("rpgapi_last_reload_duration_seconds{outcome=\"refused\"} 0.002\n")
+                .contains("rpgapi_last_reload_timestamp_seconds{outcome=\"refused\"} ")
+                .doesNotContain("rpgapi_last_reload_timestamp_seconds{outcome=\"switched\"}");
         started.close();
     }
 
@@ -835,13 +856,20 @@ class ReloadTest {
                 system.copy(path, to);
             }
         };
-        Started started = start(config("./bundles"), StartOptions.mockOnly().withFiles(volume)).started().orElseThrow();
+        java.util.concurrent.atomic.AtomicLong nanos = new java.util.concurrent.atomic.AtomicLong();
+        // Every reading of the clock is 5 ms later than the one before.
+        Started started = start(config("./bundles"),
+                StartOptions.mockOnly().withFiles(volume).withTime(duration -> { }, () -> nanos.addAndGet(5_000_000))).started().orElseThrow();
         try (LogCapture log = new LogCapture("slay400.gateway")) {
             // A volume that went away: one warning, with its exception, however many polls fail.
             failing.set(new IOException("the volume went away"));
             for (int i = 0; i < 5; i++) {
                 started.reloader().poll();
             }
+            // Counted and dated once, with the time the poll took until it failed (gateway kickoff 19).
+            assertThat(reloads(started)).contains("rpgapi_reloads_total{outcome=\"failed\"} 1\n")
+                    .contains("rpgapi_last_reload_duration_seconds{outcome=\"failed\"} 0.005\n")
+                    .contains("rpgapi_last_reload_timestamp_seconds{outcome=\"failed\"} ");
             assertThat(log.lines()).hasSize(1);
             assertThat(log.lines().get(0).level()).isEqualTo(Level.WARNING);
             assertThat(log.lines().get(0).message()).isEqualTo("The bundle files could not be polled (IOException); the running set stays. "

@@ -21,6 +21,11 @@ public record RuntimeResponse(int status, Map<String, String> headers, Optional<
         body = Objects.requireNonNull(body, "body").clone();
     }
 
+    /** The length of the body, in bytes, without a copy of it. */
+    public int bodyLength() {
+        return body.length;
+    }
+
     /** A copy of the body. */
     @Override
     public byte[] body() {

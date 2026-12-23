@@ -74,6 +74,11 @@
               <mainClass>ai.generativearchitects.slay400.gateway.server.Main</mainClass>
               <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
             </manifest>
+            <!-- The commit of the build, for rpgapi_build_info (gateway kickoff 19): unknown unless the build is given
+                 -Dslay400.revision=<commit>, which the release and the image builds do. -->
+            <manifestEntries>
+              <Implementation-Revision>${slay400.revision}</Implementation-Revision>
+            </manifestEntries>
           </archive>
         </configuration>
       </plugin>

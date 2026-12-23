@@ -43,6 +43,9 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>21</maven.compiler.release>
+    <!-- The commit a build is made from, for rpgapi_build_info and nothing else (gateway kickoff 19). The release and the image
+         builds pass -Dslay400.revision=<commit>; any other build says unknown. -->
+    <slay400.revision>unknown</slay400.revision>
 
     <!-- slay400-core, through its bill of materials (decision 98): the latest release on Maven Central, never a snapshot. -->
     <slay400-core.version>0.1.0-alpha.4</slay400-core.version>

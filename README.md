@@ -77,6 +77,12 @@ listener never does. Labels come from the configuration and the bundles, never f
 | `rpgapi_bundle_info` | the bundles served now |
 | `rpgapi_tls_certificate_expiry_seconds` | when the certificate expires, with TLS |
 | `rpgapi_ready` | 1 while `/health/ready` answers 200 |
+| `rpgapi_build_info` | the version and the commit of the gateway that runs |
+| `rpgapi_start_time_seconds` | when the gateway started |
+| `rpgapi_last_reload_timestamp_seconds`, `rpgapi_last_reload_duration_seconds` | when the bundles were last reloaded with each outcome, and how long it took |
+| `rpgapi_operations` | the operations served now, by tenant |
+| `rpgapi_request_size_bytes`, `rpgapi_response_size_bytes` | size of the body of a request and of an answer (histograms) |
+| `process_*`, `jvm_*` | CPU, file descriptors, memory, garbage collection and threads, under the names Prometheus clients for Java use |
 
 ## JTOpen for the ibmi backend
 

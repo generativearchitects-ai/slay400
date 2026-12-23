@@ -1,6 +1,7 @@
 package ai.generativearchitects.slay400.gateway.server;
 
 import ai.generativearchitects.slay400.gateway.log.JsonLogging;
+import ai.generativearchitects.slay400.gateway.metrics.BuildInfo;
 
 import ai.generativearchitects.slay400.gateway.load.GatewayLoader;
 import ai.generativearchitects.slay400.gateway.load.OperatorLibraries;
@@ -139,7 +140,8 @@ public final class Main {
             return;
         }
         StartOptions options = new StartOptions(libraries.get().loaded().providers(), arguments.get().connectCheck())
-                .withUnavailable(OperatorLibraries.unavailable(libraries.get().found(), libraries.get().loaded()));
+                .withUnavailable(OperatorLibraries.unavailable(libraries.get().found(), libraries.get().loaded()))
+                .withBuild(BuildInfo.of(Main.class));
         if (check) {
             System.exit(check(config, options));
             return;

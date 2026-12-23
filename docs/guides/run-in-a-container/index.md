@@ -470,6 +470,8 @@ It prints:
    size_t MaxHeapSize                              = 134217728                                 {product} {ergonomic}
 ```
 
+The heap is visible in the metrics: `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with `area="heap"` give what is used and the largest it can grow to (see the [metrics reference](/docs/reference/metrics/)), so a heap that fills up can be seen before the process ends.
+
 What is written to the `tmpfs` counts against the memory limit of the container, so size the limit for the heap and the `tmpfs` together. When we ran the image with `--memory 128m --memory-swap 128m` and wrote 200 MiB into `/tmp`, the writing process was killed. With the mock and the `shop` bundle, the gateway started and answered a call under `--memory 64m`; measure with your own bundles and load.
 
 ## Where to look next

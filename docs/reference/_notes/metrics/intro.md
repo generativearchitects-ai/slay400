@@ -1,6 +1,8 @@
 The gateway writes its metrics at `/metrics` on the management listener, `127.0.0.1:9090` unless `management` says otherwise, in the Prometheus text format 0.0.4 (`Content-Type: text/plain; version=0.0.4`). Any method but `GET` is answered 405. The API listener never serves `/metrics`. The metrics are served also while the gateway is not ready, so that a scrape sees why.
 
-Every name starts with `rpgapi_`. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. No path, query, header, body, value of a parameter, user or host name is ever a label.
+Every name starts with `rpgapi_`, except those of the process and of the JVM, which are written under the names that Prometheus clients for Java give them (`process_...` and `jvm_...`, the last ten rows of the table) so that a dashboard or an alert made for a JVM works unchanged. The labels come from the configuration and the bundles, never from a request: a tenant, an environment and an operation appear only once the gateway has matched them. No path, query, header, body, value of a parameter, user, host name, command line, system property or environment variable is ever a label or a value.
+
+A value that the system does not give is left out, never written as 0 or -1: its line is not there, and neither is its `# HELP` and `# TYPE`.
 
 **What an empty label means.** `rpgapi_requests_total` and `rpgapi_request_duration_seconds` count the requests to the API, and only those. An empty `tenant`, `environment` or `operation` means one thing: a request to the API that matched nothing, such as an unknown tenant or environment or a route that does not match (with its tenant and environment when those matched), or that the API listener refused before the gateway read it (400, 413, 414, 431), with its status.
 
