@@ -13,7 +13,7 @@
 ARG PRODUCT=slay400
 
 # Eclipse Temurin 21.0.13+9, the Java runtime without a JDK, on Ubuntu 24.04 (noble), pinned by the digest of its index.
-FROM eclipse-temurin:21.0.13_9-jre-noble@sha256:b4f9d2a0bc273417cf5219b7b832bbf0493ed500b7b57d5001d9f83374659060
+FROM eclipse-temurin:24.0.2_12-jre-noble@sha256:b416d02335e702b0403ff280de9475a3348e29382285969c9d4e17862ce632e7
 
 ARG PRODUCT
 ARG VERSION=unknown
