@@ -81,6 +81,8 @@ One line per record, on standard error, the gateway's and Helidon's alike. This 
 
 A record never breaks its line: line ends and other control characters inside a message or a stack are escaped. No record holds a value of a parameter, a body, a credential or key material. A text that came from the IBM i, such as the message of a failed call, has the host, user and libraries of its environment replaced by `<host>`, `<user>` and `<library>` before it is written.
 
+[Collect and search the logs](/docs/guides/collect-and-search-the-logs/) starts Grafana Alloy, Loki and Grafana beside the gateway and searches these lines by their fields.
+
 The gateway logs at `info` and above. Watch `error` and `warning`; `info` records tell what the gateway and Helidon did, such as the listeners they started.
 
 ## A refused reload
