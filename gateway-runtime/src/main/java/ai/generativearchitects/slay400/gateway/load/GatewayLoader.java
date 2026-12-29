@@ -14,6 +14,7 @@ import ai.generativearchitects.slay400.gateway.config.ConfigResult;
 import ai.generativearchitects.slay400.gateway.config.EnvironmentConfig;
 import ai.generativearchitects.slay400.gateway.config.GatewayConfig;
 import ai.generativearchitects.slay400.gateway.config.TenantConfig;
+import ai.generativearchitects.slay400.gateway.metrics.Metrics;
 import ai.generativearchitects.slay400.gateway.pipeline.ApiDescription;
 import ai.generativearchitects.slay400.gateway.pipeline.CompiledOperation;
 import ai.generativearchitects.slay400.gateway.pipeline.EnvironmentRuntime;
@@ -191,7 +192,7 @@ public final class GatewayLoader {
         }
         ServedSet served = assemble(compiled.drafts(), backends);
         int environments = served.tenants().values().stream().mapToInt(t -> t.environments().size()).sum();
-        Gateway gateway = new Gateway(served, limits, accessLog);
+        Gateway gateway = new Gateway(served, limits, accessLog, new Metrics(options.build()));
         Optional<TlsWatcher> watcher = Optional.empty();
         if (tls.isPresent()) {
             try {

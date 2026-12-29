@@ -69,12 +69,27 @@ curl -s -G http://127.0.0.1:9091/api/v1/query --data-urlencode 'query=sum(rpgapi
 
 ## Read the dashboard
 
-Open `http://127.0.0.1:3000/` and sign in as `admin` with your password. Open Dashboards, the folder `slay400`, and `slay400 gateway: metrics`. It refreshes every five seconds and shows the last fifteen minutes. From the top left:
+Open `http://127.0.0.1:3000/` and sign in as `admin` with your password. Open Dashboards, the folder `slay400`, and `slay400 gateway: metrics`. It refreshes every five seconds and shows the last fifteen minutes. It has two rows: **The gateway**, about the process, and **The traffic**, about the requests.
+
+### The gateway
+
+The row at the top says which gateway runs and how it is doing. Its panels read the metrics of the process and of the JVM, which carry the names that dashboards made for a JVM already use (see the [metrics reference](/docs/reference/metrics/)):
+
+- **Version and revision** (`rpgapi_build_info`): the version of the gateway and the commit it was built from, written `0.1.0 (abc1234...)`; `unknown` stands where the build does not know the commit. **Uptime** (`rpgapi_start_time_seconds`): the time since the gateway started, so a restart in the night shows as a small number.
+- **Heap used against its limit** (`jvm_memory_used_bytes`, `jvm_memory_max_bytes`): the share of the largest heap that is in use. The gateway ends when the heap is full, as [Run in a container](/docs/guides/run-in-a-container/) says, so watch this one. **Open file descriptors against their limit** (`process_open_fds`, `process_max_fds`): the same for descriptors; the panel is empty on a system that does not give them.
+- **Time in garbage collection** (`jvm_gc_collection_seconds`): the share of each second that each collector uses. **Threads** (`jvm_threads_current`, `jvm_threads_daemon`): the threads of the JVM, all and daemon. **CPU in cores** (`process_cpu_seconds_total`): the CPU time the process uses, as a number of cores.
+
+These panels, and the three that the next section names as needing a newer release, need a release that writes these metrics. The example version used in this guide, `0.1.0-alpha.3`, is older: with it the row is empty and the other panels are as described. Set `SLAY400_VERSION` to a release that has them to see all of it.
+
+### The traffic
+
+From the top left:
 
 - Four figures. **Ready** (`rpgapi_ready`) says "ready" while the gateway's readiness check answers 200. **Requests in flight** (`rpgapi_requests_in_flight`) is the number of requests in the pipeline now. **Certificate expires in days** (`rpgapi_tls_certificate_expiry_seconds`) reads "no TLS" here: the metric exists only when the API listener has a certificate. **Bundles served now** (`rpgapi_bundle_info`) is a table with one row per bundle: tenant `acme`, name `shop`, its version.
 - **Requests per second by status** (`rpgapi_requests_total`): after your calls, one line for status `200`, rising and falling back to zero. **Request duration percentiles** (`rpgapi_request_duration_seconds`): p50, p95 and p99, a few milliseconds for the mock.
 - **Backend calls per second by outcome** (`rpgapi_backend_calls_total`): one line, `ok`. **Backend call duration percentiles** (`rpgapi_backend_call_duration_seconds`): the time the mock took.
 - **Pool connections by state** (`rpgapi_pool_connections`): empty here, because the pool belongs to an `ibmi` environment. **Reloads by outcome** (`rpgapi_reloads_total`): empty until you put a new version of the bundle in `bundles/` (see [Run in a container](/docs/guides/run-in-a-container/)), then one `switched`.
+- **Request size percentiles** (`rpgapi_request_size_bytes`) and **Response size percentiles** (`rpgapi_response_size_bytes`), marked as needing a newer release: p50, p95 and p99 of the size of the body of a request and of an answer. A call without a body is 0 bytes for the request. **Last reload duration by outcome** (`rpgapi_last_reload_duration_seconds`), also needing a newer release: how long the last reload with each outcome took; empty until the first reload.
 
 The health checks, the reads of `/metrics` and the descriptions of the APIs are not requests of the API and are not in these panels, as the reference says.
 

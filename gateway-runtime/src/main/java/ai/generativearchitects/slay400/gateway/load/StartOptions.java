@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import ai.generativearchitects.slay400.gateway.config.Backend;
+import ai.generativearchitects.slay400.gateway.metrics.BuildInfo;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -20,9 +21,10 @@ import java.util.function.LongSupplier;
  * @param nanoTime     the clock that measures how long a reload took, in nanoseconds
  * @param unavailable  why a backend that is not among the providers is missing, for its diagnostic; by default the start says
  *                     that the backend is not in this distribution (GWY016)
+ * @param build        which gateway runs, for {@code rpgapi_build_info}; by default nothing is known (kickoff gateway 19)
  */
 public record StartOptions(List<BackendProvider> providers, boolean connectCheck, BundleFiles files, Consumer<String> events, Sleeper sleeper,
-                           LongSupplier nanoTime, Map<Backend, Unavailable> unavailable) {
+                           LongSupplier nanoTime, Map<Backend, Unavailable> unavailable, BuildInfo build) {
 
     /**
      * Why a backend is not available, as the start reports it for an environment that uses it.
@@ -54,6 +56,13 @@ public record StartOptions(List<BackendProvider> providers, boolean connectCheck
         Objects.requireNonNull(sleeper, "sleeper");
         Objects.requireNonNull(nanoTime, "nanoTime");
         unavailable = Map.copyOf(unavailable);
+        Objects.requireNonNull(build, "build");
+    }
+
+    /** The options of before kickoff gateway 19: the build is not known. */
+    public StartOptions(List<BackendProvider> providers, boolean connectCheck, BundleFiles files, Consumer<String> events, Sleeper sleeper,
+                        LongSupplier nanoTime, Map<Backend, Unavailable> unavailable) {
+        this(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, BuildInfo.NONE);
     }
 
     /** The options of before kickoff 10: no reason given for a missing backend. */
@@ -74,21 +83,26 @@ public record StartOptions(List<BackendProvider> providers, boolean connectCheck
 
     /** These options with the reasons why backends are missing. */
     public StartOptions withUnavailable(Map<Backend, Unavailable> unavailable) {
-        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable);
+        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, build);
     }
 
     /** These options with switch lines sent to {@code events}. */
     public StartOptions withEvents(Consumer<String> events) {
-        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable);
+        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, build);
     }
 
     /** These options with another view of the file system. */
     public StartOptions withFiles(BundleFiles files) {
-        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable);
+        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, build);
     }
 
     /** These options with another way to wait and another clock. */
     public StartOptions withTime(Sleeper sleeper, LongSupplier nanoTime) {
-        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable);
+        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, build);
+    }
+
+    /** These options with the build that runs, which {@code /metrics} says. */
+    public StartOptions withBuild(BuildInfo build) {
+        return new StartOptions(providers, connectCheck, files, events, sleeper, nanoTime, unavailable, build);
     }
 }

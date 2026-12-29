@@ -362,11 +362,16 @@ class MetricsTest {
         gateway.handle(get("/health/ready"));
         gateway.ready(true);
         String after = gateway.metrics().render(new Metrics.Snapshot(gateway.served(), true, List.of(), Optional.empty()));
-        assertThat(after).isEqualTo(before);
+        // The ten metrics of before, byte for byte; what follows them (the process, the JVM, the clock) moves by itself.
+        assertThat(theTenOfBefore(after)).isEqualTo(theTenOfBefore(before));
         PrometheusText read = PrometheusText.parse(after);
         assertThat(read.named(REQUESTS)).singleElement().satisfies(sample -> assertThat(sample.labels().get("operation")).isEqualTo("ordstatus"));
         assertThat(read.value("rpgapi_request_duration_seconds_count", "operation", "")).isNull();
         assertThat(read.value("rpgapi_requests_in_flight")).isEqualTo(0.0);
+    }
+
+    private static String theTenOfBefore(String text) {
+        return text.substring(0, text.indexOf("# HELP rpgapi_build_info"));
     }
 
     @Test
@@ -400,9 +405,25 @@ class MetricsTest {
     }
 
     @Test
-    void theCatalogueHasTheNineMetricsOfPartCAndTheReadinessGauge() {
+    void theCatalogueHasTheTenMetricsOfBeforeAndThoseOfKickoffGateway19AfterThem() {
         assertThat(Metrics.CATALOGUE).extracting(Metrics.Metric::name).containsExactly("rpgapi_requests_total", "rpgapi_request_duration_seconds",
                 "rpgapi_backend_calls_total", "rpgapi_backend_call_duration_seconds", "rpgapi_requests_in_flight", "rpgapi_pool_connections",
-                "rpgapi_reloads_total", "rpgapi_bundle_info", "rpgapi_tls_certificate_expiry_seconds", "rpgapi_ready");
+                "rpgapi_reloads_total", "rpgapi_bundle_info", "rpgapi_tls_certificate_expiry_seconds", "rpgapi_ready",
+                "rpgapi_build_info", "rpgapi_start_time_seconds", "rpgapi_last_reload_timestamp_seconds", "rpgapi_operations",
+                "rpgapi_last_reload_duration_seconds", "rpgapi_request_size_bytes", "rpgapi_response_size_bytes",
+                "process_start_time_seconds", "process_cpu_seconds_total", "process_open_fds", "process_max_fds",
+                "jvm_memory_used_bytes", "jvm_memory_committed_bytes", "jvm_memory_max_bytes", "jvm_gc_collection_seconds",
+                "jvm_threads_current", "jvm_threads_daemon");
+    }
+
+    @Test
+    void everyNameStartsWithRpgapiExceptTheStandardNamesOfTheProcessAndTheJvm() {
+        assertThat(Metrics.CATALOGUE).extracting(Metrics.Metric::name)
+                .allSatisfy(name -> assertThat(name.startsWith("rpgapi_") || name.startsWith("process_") || name.startsWith("jvm_")).as(name).isTrue());
+        assertThat(Metrics.CATALOGUE).extracting(Metrics.Metric::name).filteredOn(name -> !name.startsWith("rpgapi_"))
+                .containsExactly("process_start_time_seconds", "process_cpu_seconds_total", "process_open_fds", "process_max_fds",
+                        "jvm_memory_used_bytes", "jvm_memory_committed_bytes", "jvm_memory_max_bytes", "jvm_gc_collection_seconds",
+                        "jvm_threads_current", "jvm_threads_daemon");
+        assertThat(Metrics.STANDARD_PREFIXES).containsExactly("process_", "jvm_");
     }
 }

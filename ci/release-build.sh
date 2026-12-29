@@ -27,7 +27,8 @@ echo "== The version, $VERSION, in this checkout only"
 ./mvnw -B versions:set -DnewVersion="$VERSION" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
 
 echo "== Build and test"
-./mvnw -B clean verify
+# The commit goes into the manifest of the jar, for rpgapi_build_info, as it goes into the label of the image below.
+./mvnw -B clean verify -Dslay400.revision="$REVISION"
 
 echo "== The archives"
 for ext in tar.gz zip; do

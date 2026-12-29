@@ -116,7 +116,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build the distribution
-        run: ./mvnw -B package -DskipTests
+        run: ./mvnw -B package -DskipTests -Dslay400.revision="$GITHUB_SHA"
       - name: Build the image
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t gateway:ci .
       - name: Test the image
@@ -243,7 +243,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build the distribution
-        run: ./mvnw -B package -DskipTests
+        run: ./mvnw -B package -DskipTests -Dslay400.revision="$GITHUB_SHA"
       - name: The image of the gateway, built from this commit and tagged as a reader's would name it
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t "generativearchitects/slay400:$SLAY400_VERSION" .
       - name: The bundle of the quickstart's shop, where the guides expect it

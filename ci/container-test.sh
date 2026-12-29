@@ -128,6 +128,20 @@ tr -d '\r' < "$WORK/metrics.head" | grep -i '^content-type: text/plain; version=
 echo "$METRICS" | grep '^rpgapi_ready 1$' >/dev/null || fail "/metrics does not say ready"
 echo "$METRICS" | grep '^rpgapi_bundle_info{tenant="acme",name="shop",version="1.1.0"} 1$' >/dev/null || fail "/metrics does not name the bundle served"
 echo "$METRICS" | grep '^rpgapi_reloads_total{outcome="switched"} 1$' >/dev/null || fail "/metrics does not count the reload"
+# Which gateway runs, since when, and the process and the JVM (gateway kickoff 19). The revision is the commit the job built from
+# when it is told (GITHUB_SHA), otherwise only that one is written.
+echo "$METRICS" | grep '^rpgapi_build_info{version="[^"]\+",revision="[^"]\+"} 1$' >/dev/null || fail "/metrics does not say which gateway runs"
+if [ -n "${GITHUB_SHA:-}" ]; then
+  echo "$METRICS" | grep "^rpgapi_build_info{version=\"[^\"]\+\",revision=\"$GITHUB_SHA\"} 1\$" >/dev/null || fail "rpgapi_build_info does not carry the commit the image was built from"
+fi
+for name in rpgapi_start_time_seconds process_start_time_seconds process_cpu_seconds_total process_open_fds process_max_fds     jvm_threads_current jvm_threads_daemon; do
+  echo "$METRICS" | grep "^$name [0-9]" >/dev/null || fail "/metrics has no $name"
+done
+for line in 'jvm_memory_used_bytes{area="heap"}' 'jvm_memory_committed_bytes{area="nonheap"}' 'jvm_memory_max_bytes{area="heap"}'     'rpgapi_operations{tenant="acme"}' 'rpgapi_last_reload_timestamp_seconds{outcome="switched"}' 'rpgapi_last_reload_duration_seconds{outcome="switched"}'; do
+  echo "$METRICS" | grep -F "$line " >/dev/null || fail "/metrics has no $line"
+done
+echo "$METRICS" | grep '^jvm_gc_collection_seconds_count{gc="[^"]\+"} [0-9]' >/dev/null || fail "/metrics has no garbage collector"
+echo "$METRICS" | grep -E ' -1$' >/dev/null && fail "/metrics writes -1 for a value the system does not give"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://$API/metrics")" = "404" ] || fail "/metrics on the API listener"
 
 echo "== SIGTERM"
